@@ -91,11 +91,15 @@ function bubble(px, py, w, h, lines, o = {}) {
 // Analog clock. h, m = time; o = { frame, face, seconds }
 function clock(cx, cy, r, h, m, o = {}) {
   circle(cx, cy, r + 14, o.frame || '#2a2f3a'); circle(cx, cy, r, o.face || C.white);
-  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; ctx.lineWidth = i % 3 ? 4 : 9; ctx.strokeStyle = C.black; ctx.beginPath(); ctx.moveTo(cx + Math.sin(a) * r * .82, cy - Math.cos(a) * r * .82); ctx.lineTo(cx + Math.sin(a) * r * .93, cy - Math.cos(a) * r * .93); ctx.stroke(); }
+  for (let i = 0; i < 12; i++) {
+    const a = i / 12 * Math.PI * 2, w = i % 3 ? 4 : 9;
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(a); ctx.fillStyle = C.black;
+    ctx.fillRect(-w / 2, -(r * .93), w, r * .11); ctx.restore();
+  }
   const ah = (h % 12 + m / 60) / 12 * Math.PI * 2, am = m / 60 * Math.PI * 2;
-  ctx.lineCap = 'round'; ctx.lineWidth = r * .07; ctx.strokeStyle = C.black; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(ah) * r * .5, cy - Math.cos(ah) * r * .5); ctx.stroke();
-  ctx.lineWidth = r * .045; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(am) * r * .75, cy - Math.cos(am) * r * .75); ctx.stroke();
-  if (o.seconds != null) { const as = o.seconds / 60 * Math.PI * 2; ctx.lineWidth = 3; ctx.strokeStyle = C.red; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.sin(as) * r * .8, cy - Math.cos(as) * r * .8); ctx.stroke(); }
+  const drawHand = (a, len, w, c) => { ctx.save(); ctx.translate(cx, cy); ctx.rotate(a); ctx.fillStyle = c; ctx.fillRect(-w / 2, -(r * len), w, r * len + r * .08); ctx.restore(); };
+  drawHand(ah, .5, r * .07, C.black); drawHand(am, .75, r * .045, C.black);
+  if (o.seconds != null) drawHand(o.seconds / 60 * Math.PI * 2, .8, 3, C.red);
   circle(cx, cy, r * .06, C.red);
 }
 function beam(cx, cy, ang, len, spread, a) {
