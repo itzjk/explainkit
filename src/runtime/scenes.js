@@ -57,7 +57,7 @@ ESC.clockSpin = (p, P, T) => {
   background('#1e2433', '#121722');
   const v = P.speed || 4, m = (p * 60 * v) % 60, h = 7 + p * v;
   clock(540, 900, 330, h, m, { face: C.cream });
-  for (let i = 0; i < 6; i++) { ctx.globalAlpha = .12; ctx.lineWidth = 14; ctx.strokeStyle = C.white; ctx.beginPath(); ctx.arc(540, 900, 380 + i * 30, T * 3 + i, T * 3 + i + 1); ctx.stroke(); } ctx.globalAlpha = 1;
+  for (let i = 0; i < 6; i++) { ctx.globalAlpha = .12; ctx.fillStyle = C.white; const ri = 380 + i * 30, a0 = T * 3 + i, a1 = T * 3 + i + 1; ctx.beginPath(); ctx.arc(540, 900, ri + 7, a0, a1); ctx.arc(540, 900, ri - 7, a1, a0, true); ctx.closePath(); ctx.fill(); } ctx.globalAlpha = 1;
 };
 ESC.cityLights = (p, P, T) => {
   background('#070a12', '#121a2b'); stars(19, 120, T, 900);
