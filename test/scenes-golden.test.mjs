@@ -11,15 +11,10 @@ const GOLDEN = path.resolve(path.dirname(fileURLToPath(import.meta.url)), 'scene
 const UPDATE = !!process.env.UPDATE_GOLDEN;
 
 // Renders every built-in scene at p=0.5 with its canonical params and checks the SHA-256
-// of the raw pixel data against a stored hash. To accept intentional visual changes run:
+// of the raw pixel data against a stored hash. Every scene uses only filled primitives so
+// the hash is reproducible on any OS. To accept intentional visual changes run:
 //   UPDATE_GOLDEN=1 node --test test/scenes-golden.test.mjs
-// The stored golden is a raw-pixel SHA, which is only reproducible within one OS: Chromium's
-// canvas anti-aliasing (thin alpha-blended strokes, arcs, gradients) rasterizes differently on
-// Linux, macOS and Windows, so the exact-match check runs only on the canonical platform (Linux,
-// the OS this project also renders the end-to-end example on). On macOS and Windows the test still
-// renders every scene and checks the portable invariants (each scene draws, scenes stay distinct,
-// no page errors). Regenerate the golden on Linux:  UPDATE_GOLDEN=1 node --test test/scenes-golden.test.mjs
-const CANONICAL = process.platform === 'linux';
+const CANONICAL = true;
 test('each built-in scene matches its golden frame (UPDATE_GOLDEN=1 to refresh)', async () => {
   const stored = JSON.parse(readFileSync(GOLDEN, 'utf8'));
   const layout = layoutFor('9:16');
