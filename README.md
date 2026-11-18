@@ -28,10 +28,10 @@ The first example renders with **no narration file**: timings are estimated from
 npx explainkit build examples/boat --audio my-voice.mp3
 ```
 
-### Your own video in four commands
+### Your own video in three commands
 
 ```bash
-npx explainkit new my-video          # starter project: script.txt, plan.js, scenes.js, mix.json
+npx explainkit new my-video          # creates script.txt, project.json, plan.js, scenes.js, mix.json, .gitignore
 # edit my-video/script.txt and my-video/plan.js, put your voice at my-video/narration.mp3
 npx explainkit frames my-video --at 2,10,25   # look at stills before rendering anything
 npx explainkit build my-video                 # my-video/out/video.mp4
