@@ -95,3 +95,22 @@ test('build: uses existing out/words.json and says "(existing)", does not estima
   assert.match(r.stdout, /existing/);
   assert.doesNotMatch(r.stdout, /approximate timings/);
 });
+
+test('new creates all expected scaffold files', () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'ek-new-'));
+  const dir = path.join(tmp, 'my-video');
+  const r = cli('new', dir);
+  assert.equal(r.status, 0, r.stderr);
+  for (const f of ['script.txt', 'project.json', 'plan.js', 'scenes.js', 'mix.json', '.gitignore']) {
+    assert.ok(existsSync(path.join(dir, f)), `new did not create ${f}`);
+  }
+});
+
+test('new refuses to run in a directory that already has a project.json', () => {
+  const tmp = mkdtempSync(path.join(tmpdir(), 'ek-new-'));
+  const dir = path.join(tmp, 'my-video');
+  cli('new', dir);
+  const r = cli('new', dir);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /already has a project/);
+});
