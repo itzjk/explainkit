@@ -91,7 +91,8 @@ export async function video(datos, outDir, { audio = null, from = 0, to = datos.
   } finally { report(st.errors); await st.close(); await enc.end().catch(() => {}); }
   log(`silent video ready (${((Date.now() - t0) / 1000).toFixed(0)} s to render)`);
   if (audio && existsSync(audio)) {
-    ffmpeg(['-i', silent, '-ss', String(from), '-t', String(to - from), '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', final], 'mux');
+    const videoDur = (n - i0) / FPS;
+    ffmpeg(['-i', silent, '-ss', String(from), '-t', String(videoDur), '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-af', 'apad', '-shortest', '-movflags', '+faststart', final], 'mux');
     rmSync(silent, { force: true });
     return { file: final, seconds: to - from, withAudio: true };
   }
