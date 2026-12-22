@@ -79,6 +79,7 @@ explainkit sheet <dir> [--every 6]        contact sheet of the whole video
 explainkit gallery [--out path]           one still per built-in scene -> out/gallery.jpg
 explainkit gif <dir> --from 2 --to 8      animated GIF of a section
 explainkit render <dir> [--from --to]     render (or a section) from what is in out/
+explainkit build|render <dir> --jobs N    render N chunks at the same time (default automatic, 1 = single page)
 explainkit align <dir> [--engine estimate|whisper] [--model ggml.bin]
 explainkit mix <dir>
 explainkit tts <dir> --engine kokoro|command [--voice af_heart] [--cmd "..."]
