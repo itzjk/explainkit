@@ -1,6 +1,7 @@
 // Headless Chromium draws every frame (1080x1920, or the 4:5 or 1:1 crop of it); ffmpeg encodes them. Same time in, same frame out.
 import { writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { run, ffmpeg } from './util.mjs';
@@ -74,21 +75,55 @@ export async function sheet(datos, outDir, every = 6) {
   return { file, frames: n };
 }
 
+// Splits frames [first, end) into at most `jobs` contiguous chunks of near-equal size. Never returns an empty chunk.
+export function splitFrames(first, end, jobs) {
+  const total = Math.max(0, end - first), count = Math.max(1, Math.min(Math.floor(jobs) || 1, total));
+  const chunks = [];
+  for (let k = 0; k < count; k++) chunks.push([first + Math.floor(total * k / count), first + Math.floor(total * (k + 1) / count)]);
+  return chunks.filter(([a, b]) => b > a);
+}
+
+// Chunks below this many frames are not worth a second Chromium (about 4 s of video).
+const MIN_CHUNK = 120;
+// Default worker count: half the cores (Chromium and x264 both want CPU), at most 4, one for short videos.
+export function defaultJobs(frames, cpus = availableParallelism()) {
+  return Math.max(1, Math.min(4, Math.floor(cpus / 2), Math.floor(frames / MIN_CHUNK)));
+}
+
+const X264 = ['-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-pix_fmt', 'yuv420p'];
+
+// Renders frames [a, b) in their own page and encodes them to `file`. Every chunk starts on a keyframe, so chunks join with a stream copy.
+async function renderChunk(datos, file, [a, b], threads, onFrame) {
+  const enc = encoder(['-r', String(FPS), '-i', '-', ...X264, '-threads', String(threads)], file);
+  const st = await openStage(datos);
+  try { for (let i = a; i < b; i++) { await enc.write(await st.frame(i / FPS)); onFrame(i); } }
+  finally { report(st.errors); await st.close(); await enc.end().catch(() => {}); }
+}
+
 // silent video (and with sound when an audio file is given). from/to cut a section.
-export async function video(datos, outDir, { audio = null, from = 0, to = datos.fin, name = null, log = console.log } = {}) {
+// jobs: how many chunks render at the same time (default: automatic, 1 keeps the single-page path).
+export async function video(datos, outDir, { audio = null, from = 0, to = datos.fin, name = null, jobs = null, log = console.log } = {}) {
   mkdirSync(outDir, { recursive: true });
   to = Math.min(datos.fin, to);
   const cut = from > 0 || to < datos.fin, base = name || (cut ? `clip-${from}-${to}` : 'video');
   const silent = path.join(outDir, `${base}-silent.mp4`), final = path.join(outDir, `${base}.mp4`);
   const i0 = Math.floor(from * FPS), n = Math.ceil(to * FPS);
-  const enc = encoder(['-r', String(FPS), '-i', '-', '-c:v', 'libx264', '-preset', 'medium', '-crf', '19', '-pix_fmt', 'yuv420p', '-threads', '4'], silent);
-  const st = await openStage(datos), t0 = Date.now();
-  try {
-    for (let i = i0; i < n; i++) {
-      await enc.write(await st.frame(i / FPS));
-      if ((i - i0) % 300 === 0) log(`frame ${i - i0}/${n - i0}  ${((Date.now() - t0) / 1000).toFixed(0)} s`);
-    }
-  } finally { report(st.errors); await st.close(); await enc.end().catch(() => {}); }
+  const want = jobs == null ? defaultJobs(n - i0) : jobs;
+  if (!(Number.isInteger(want) && want >= 1)) throw new Error(`jobs must be a whole number of 1 or more, got ${JSON.stringify(jobs)}`);
+  const chunks = splitFrames(i0, n, want), t0 = Date.now();
+  let done = 0;
+  const onFrame = () => { if (done++ % 300 === 0) log(`frame ${done - 1}/${n - i0}  ${((Date.now() - t0) / 1000).toFixed(0)} s`); };
+  if (chunks.length <= 1) {
+    await renderChunk(datos, silent, [i0, n], 4, onFrame);
+  } else {
+    const threads = Math.max(1, Math.floor(availableParallelism() / chunks.length));
+    const parts = chunks.map((_, k) => path.join(outDir, `${base}-part${k}.mp4`)), list = path.join(outDir, `${base}-parts.txt`);
+    try {
+      await Promise.all(chunks.map((c, k) => renderChunk(datos, parts[k], c, threads, onFrame)));
+      writeFileSync(list, parts.map(f => `file '${path.basename(f)}'`).join('\n') + '\n');
+      ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c', 'copy', silent], 'join chunks');
+    } finally { for (const f of [...parts, list]) rmSync(f, { force: true }); }
+  }
   log(`silent video ready (${((Date.now() - t0) / 1000).toFixed(0)} s to render)`);
   if (audio && existsSync(audio)) {
     const videoDur = (n - i0) / FPS;
