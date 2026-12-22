@@ -114,3 +114,36 @@ test('new refuses to run in a directory that already has a project.json', () => 
   assert.equal(r.status, 1);
   assert.match(r.stderr, /already has a project/);
 });
+
+test('--help lists --jobs', () => {
+  assert.match(cli('--help').stdout, /--jobs N renders N chunks at the same time/);
+});
+
+test('--jobs with anything but a whole number of 1 or more fails before any work', () => {
+  for (const bad of ['0', '-1', '2.5', 'many', '']) {
+    const d = project(), r = cli('render', d, `--jobs=${bad}`);
+    assert.equal(r.status, 1, JSON.stringify(bad));
+    assert.match(r.stderr, /error: --jobs must be a whole number of 1 or more/, JSON.stringify(bad));
+    assert.ok(!existsSync(path.join(d, 'out')), 'nothing may be written');
+  }
+});
+
+test('--jobs is refused by commands that do not render a video', () => {
+  for (const command of ['sheet', 'gif', 'align', 'frames']) {
+    const r = cli(command, project(), '--jobs', '2');
+    assert.equal(r.status, 1, command);
+    assert.match(r.stderr, /error: --jobs only works with build and render/, command);
+  }
+});
+
+test('--jobs 1 and --jobs 3 both render a section to the same number of frames', () => {
+  const root = path.resolve(path.dirname(BIN), '..', 'examples', 'boat');
+  const counts = ['1', '3'].map(j => {
+    const d = mkdtempSync(path.join(tmpdir(), 'ek-'));
+    for (const f of ['project.json', 'script.txt', 'plan.js', 'scenes.js', 'mix.json']) spawnSync('cp', [path.join(root, f), d]);
+    const r = cli('render', d, '--from', '5', '--to', '10', '--jobs', j);
+    assert.equal(r.status, 0, r.stderr);
+    return spawnSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-count_frames', '-show_entries', 'stream=nb_read_frames', '-of', 'csv=p=0', path.join(d, 'out', 'clip-5-10.mp4')], { encoding: 'utf8' }).stdout.trim().replace(/,$/, '');
+  });
+  assert.deepEqual(counts, ['150', '150']);
+});

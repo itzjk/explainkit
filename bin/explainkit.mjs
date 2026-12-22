@@ -23,6 +23,7 @@ const HELP = `explainkit: script + narration -> vertical 2D explainer video (108
   explainkit sheet <dir> [--every 6]        contact sheet of the whole video -> out/sheet.jpg
   explainkit gallery [--out path]           one still per built-in scene -> out/gallery.jpg
   explainkit render <dir> [--from 0 --to 10]   render the video (or a section) from what is already in out/
+                --jobs N renders N chunks at the same time (build and render; default: automatic, 1 = single page)
   explainkit gif <dir> --from 2 --to 8      animated GIF of a section -> out/preview.gif
   explainkit srt <dir>                      the video's captions as files -> out/captions.srt and out/captions.vtt
   explainkit align <dir> [--engine estimate|whisper] [--model ggml.bin]   write out/words.json
@@ -39,7 +40,7 @@ Docs: README.md`;
 const { values: v, positionals: pos } = parseArgs({ allowPositionals: true, options: {
   audio: { type: 'string' }, at: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' },
   engine: { type: 'string' }, model: { type: 'string' }, voice: { type: 'string' }, cmd: { type: 'string' }, 'piper-bin': { type: 'string' }, 'piper-config': { type: 'string' }, width: { type: 'string' },
-  fps: { type: 'string' }, out: { type: 'string' }, output: { type: 'string' }, guides: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  fps: { type: 'string' }, out: { type: 'string' }, output: { type: 'string' }, guides: { type: 'boolean' }, jobs: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
 const [command, arg] = pos;
 const dirOf = () => { if (!arg) fail(`usage: explainkit ${command} <project-folder>`); return path.resolve(arg); };
 const overrides = () => ({ ...(v.audio ? { audio: path.resolve(v.audio) } : {}), ...(v.output !== undefined ? { output: v.output } : {}) });
@@ -94,6 +95,8 @@ function scaffold(dir) {
 async function main() {
   if (!command || v.help || command === 'help') return console.log(HELP);
   if (v.guides && command !== 'frames') fail('--guides only works with frames: the zones are for looking at stills and are never drawn into a video, a sheet or a gif');
+  if (v.jobs !== undefined && !['build', 'render'].includes(command)) fail('--jobs only works with build and render');
+  if (v.jobs !== undefined && !/^[1-9]\d*$/.test(v.jobs)) fail(`--jobs must be a whole number of 1 or more, got "${v.jobs}"`);
   if (command === 'doctor') return doctor();
   if (command === 'new') { if (!arg) fail('usage: explainkit new <dir>'); return scaffold(path.resolve(arg)); }
   if (command === 'gallery') {
@@ -160,7 +163,7 @@ async function main() {
       const d = prepare(dir, overrides());
       console.log(`${d.shots.length} shots, ${d.caps.length} captions, ${d.fin.toFixed(1)} s (timings: ${d.source})`);
       const m = command === 'build' || !existsSync(path.join(out, 'audio-final.m4a')) ? mix(dir, { voice: d.cfg.audioFile, total: d.fin, words: d.words }) : { file: path.join(out, 'audio-final.m4a') };
-      const r = await video(d, out, { audio: m.file, from: num(v.from, 0), to: num(v.to, d.fin) });
+      const r = await video(d, out, { audio: m.file, from: num(v.from, 0), to: num(v.to, d.fin), jobs: v.jobs === undefined ? null : Number(v.jobs) });
       return console.log(`done: ${r.file}${d.cfg.audioFile ? '' : '\nnote: no narration audio found, so this has music only and estimated timings. Add narration.mp3 (see README) and run build again.'}`);
     }
     default: fail(`unknown command "${command}"\n\n${HELP}`);
