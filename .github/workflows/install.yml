@@ -1,0 +1,123 @@
+# Installs ExplainKit on real machines, as a person would, and removes it. It needs no key and publishes nothing.
+name: install
+on:
+  workflow_dispatch:
+  push: { branches: [main], paths: ['factory/**', '.github/workflows/install.yml'] }
+  pull_request: { paths: ['factory/**', '.github/workflows/install.yml'] }
+permissions:
+  contents: read
+jobs:
+  mac-and-linux:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: The tests that need no internet
+        run: node --test factory/test/setup.test.mjs factory/test/launch.test.mjs factory/test/voice.test.mjs
+      - name: The whole life of an installation, for a person without Node and without ffmpeg
+        run: |
+          mkdir -p "$RUNNER_TEMP/home" "$RUNNER_TEMP/work"
+          export JOURNEY_HOME="$RUNNER_TEMP/home" JOURNEY_KIT="$PWD" JOURNEY_WORK="$RUNNER_TEMP/work" JOURNEY_PATH=/usr/bin:/bin:/usr/sbin:/sbin
+          node --test factory/test/journey.test.mjs
+      - name: Install it once more and hear the voice
+        run: |
+          node factory/install/make-release.mjs --kit . --out "$RUNNER_TEMP/release" --address http://127.0.0.1:4999/
+          node factory/test/mirror.mjs "$RUNNER_TEMP/release" 4999 & sleep 2
+          mkdir -p "$RUNNER_TEMP/José Pérez"; export HOME="$RUNNER_TEMP/José Pérez" EXPLAINKIT_NO_BROWSER=1
+          curl -fsSL http://127.0.0.1:4999/install.sh | sh
+          node factory/test/say.mjs "$HOME/.explainkit"
+          sh "$HOME/.explainkit/uninstall.sh" && test ! -e "$HOME/.explainkit"
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-2025, shell: powershell, bare: false } # Windows PowerShell 5.1, with the Node of the machine
+          - { os: windows-2025, shell: powershell, bare: true }  # the same, as a person without Node and without ffmpeg
+          - { os: windows-2025, shell: pwsh, bare: true }        # PowerShell 7
+          - { os: windows-11-arm, shell: powershell, bare: true }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    env:
+      EXPLAINKIT_NO_BROWSER: '1'
+      EXPLAINKIT_NO_OPEN: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+
+      - name: The scripts can be read by this PowerShell
+        run: |
+          foreach ($f in 'factory/install/install.ps1', 'factory/install/uninstall.ps1') {
+            $errors = $null
+            [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path $f), [ref]$null, [ref]$errors)
+            if ($errors) { $errors | ForEach-Object { Write-Host "$f $_" }; exit 1 }
+          }
+
+      - name: The tests that need no internet
+        run: node --test factory/test/setup.test.mjs factory/test/launch.test.mjs factory/test/voice.test.mjs
+
+      - name: Make a version and leave it in a page of this machine
+        run: |
+          node factory/install/make-release.mjs --kit . --out "$env:RUNNER_TEMP\release" --address http://127.0.0.1:4999/
+          Start-Process node -ArgumentList 'factory/test/mirror.mjs', "$env:RUNNER_TEMP\release", '4999' -WindowStyle Hidden
+          Start-Sleep 2
+
+      - name: A folder with spaces and accents, as many people have
+        run: |
+          $person = Join-Path $env:RUNNER_TEMP 'José Pérez'
+          New-Item -ItemType Directory -Force $person | Out-Null
+          "EXPLAINKIT_DIR=$person\.explainkit" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+          "EXPLAINKIT_HOME=$person\ExplainKit" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Hide Node and ffmpeg
+        if: matrix.bare
+        run: |
+          $clean = ($env:PATH -split ';' | Where-Object { $_ -and -not (Test-Path (Join-Path $_ 'node.exe')) -and -not (Test-Path (Join-Path $_ 'ffmpeg.exe')) }) -join ';'
+          "PATH=$clean" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Cut it in the middle, by its exact process
+        run: |
+          $p = Start-Process powershell -PassThru -WindowStyle Hidden -ArgumentList '-ExecutionPolicy', 'ByPass', '-c', 'irm http://127.0.0.1:4999/install.ps1 | iex'
+          Start-Sleep 12
+          taskkill /PID $p.Id /T /F
+          Get-ChildItem "$env:EXPLAINKIT_DIR\downloads" -ErrorAction SilentlyContinue
+
+      - name: Paste the line
+        run: |
+          powershell -ExecutionPolicy ByPass -c "irm http://127.0.0.1:4999/install.ps1 | iex"
+          if (-not (Test-Path "$env:EXPLAINKIT_DIR\current.json")) { exit 1 }
+
+      - name: Paste it again
+        run: powershell -ExecutionPolicy ByPass -c "irm http://127.0.0.1:4999/install.ps1 | iex"
+
+      - name: The icon opens it and it answers
+        run: |
+          $link = Join-Path ([Environment]::GetFolderPath('Desktop')) 'ExplainKit.lnk'
+          if (-not (Test-Path $link)) { Write-Host 'no icon'; exit 1 }
+          Start-Process $link
+          foreach ($i in 1..60) { Start-Sleep 1; try { $s = Invoke-RestMethod http://127.0.0.1:4317/api/state; break } catch { } }
+          if (-not $s.version) { Get-Content "$env:EXPLAINKIT_DIR\log\explainkit.log"; exit 1 }
+          Write-Host "version $($s.version) answers"
+
+      - name: The voice speaks
+        run: node factory/test/say.mjs "$env:EXPLAINKIT_DIR"
+
+      - name: Remove it, the videos stay
+        run: |
+          New-Item -ItemType Directory -Force "$env:EXPLAINKIT_HOME\videos\one" | Out-Null
+          Set-Content "$env:EXPLAINKIT_HOME\videos\one\video.mp4" 'a video'
+          powershell -ExecutionPolicy ByPass -File "$env:EXPLAINKIT_DIR\uninstall.ps1"
+          if (Test-Path $env:EXPLAINKIT_DIR) { Get-ChildItem $env:EXPLAINKIT_DIR -Force; exit 1 }
+          if (-not (Test-Path "$env:EXPLAINKIT_HOME\videos\one\video.mp4")) { Write-Host 'the video is gone'; exit 1 }
+          if (Test-Path (Join-Path ([Environment]::GetFolderPath('Desktop')) 'ExplainKit.lnk')) { Write-Host 'the icon is still there'; exit 1 }

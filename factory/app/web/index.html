@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ExplainKit</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Write one line. Nine agents turn it into a cartoon, on your own computer.">
+<meta name="theme-color" content="#07050d">
+<meta name="color-scheme" content="dark">
+<meta name="apple-mobile-web-app-title" content="ExplainKit">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="app.webmanifest" crossorigin="use-credentials">
+<link rel="preload" href="fonts/PlayfairDisplay.ttf" as="font" type="font/ttf" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<canvas id="grid" aria-hidden="true"></canvas>
+<a class="skip" href="#main">Skip to the page</a>
+
+<header class="bar">
+  <a class="mark" href="#/" aria-label="ExplainKit, back to the start">Explain<i>Kit</i></a>
+  <nav class="tools" aria-label="App">
+    <a class="tool-btn" id="busy" href="#/" hidden><span class="beat" aria-hidden="true"></span><span id="busy-text"></span></a>
+    <button class="tool-btn is-gold" id="open-update" type="button" hidden>Update</button>
+    <button class="tool-btn" id="open-phone" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.500" width="10" height="19" rx="2.500"/><path d="M10.800 18.500h2.400"/></svg><span>Use it from your phone</span></button>
+    <button class="tool-btn is-round" id="open-settings" type="button" aria-label="Settings" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18.500 7H20M4 17h1.500M11 17h9"/><circle cx="15.700" cy="7" r="2.500"/><circle cx="8.200" cy="17" r="2.500"/></svg></button>
+  </nav>
+</header>
+<p class="notice" id="notice" role="status" hidden></p>
+
+<main id="main" tabindex="-1">
+  <div id="crew" aria-hidden="true"><div class="reel" id="reel"><img src="media/crew.webp" srcset="media/crew.webp 1536w, media/crew-large.webp 2304w" sizes="(min-width: 700px) 1536px, 760px" width="1536" height="880" alt="" fetchpriority="high"></div></div>
+
+  <section id="home" aria-labelledby="home-title" hidden>
+    <h1 id="home-title" class="title" tabindex="-1"></h1>
+    <p id="home-sub" class="sub"></p>
+
+    <ol class="steps ledge" id="steps" hidden>
+      <li class="step" id="step-brain">
+        <h2><button type="button" class="step-head" aria-expanded="false" aria-controls="brain-body"><span class="mark-dot" aria-hidden="true"></span><span class="step-name">Give them a brain</span><span class="step-note" id="brain-note">Free</span></button></h2>
+        <div class="step-body" id="brain-body"></div>
+      </li>
+      <li class="step" id="step-voice">
+        <h2><button type="button" class="step-head" aria-expanded="false" aria-controls="voice-body"><span class="mark-dot" aria-hidden="true"></span><span class="step-name">Give them a voice</span><span class="step-note" id="voice-note">Free</span></button></h2>
+        <div class="step-body" id="voice-body">
+          <div class="hear">
+            <button type="button" class="play" id="hear" aria-label="Play the voice"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="i-play" d="M8 5l12 7-12 7z"/><path class="i-stop" d="M7 6h4v12H7zM14 6h4v12h-4z"/></svg></button>
+            <div class="bars" id="bars" aria-hidden="true"></div>
+          </div>
+          <p class="small" id="voice-small">This is who tells your stories.</p>
+          <button type="button" class="btn is-gold" id="voice-ok">Sounds good</button>
+        </div>
+      </li>
+      <li class="step" id="step-idea">
+        <h2><button type="button" class="step-head" aria-expanded="false" aria-controls="idea-body"><span class="mark-dot" aria-hidden="true"></span><span class="step-name">Give them an idea</span><span class="step-note">One line</span></button></h2>
+        <div class="step-body" id="idea-body"></div>
+      </li>
+    </ol>
+
+    <div id="write">
+      <form class="composer ledge" id="composer" autocomplete="off">
+        <label class="sr" for="text">Your idea, in one line</label>
+        <textarea id="text" rows="2" maxlength="600" enterkeyhint="send" spellcheck="true" placeholder="In this town, everyone is poor, except me" aria-describedby="form-error"></textarea>
+        <div class="under">
+          <fieldset class="long" id="long"><legend class="sr">How long</legend></fieldset>
+          <button class="send" type="submit" id="send" aria-label="Make the video"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.500V5M5.500 11.200L12 4.700l6.500 6.500"/></svg></button>
+        </div>
+      </form>
+      <p class="form-error" id="form-error" role="alert"></p>
+      <fieldset class="looks" id="looks"><legend class="sr">Style</legend></fieldset>
+      <p class="look-line" id="look-line" aria-live="polite"></p>
+    </div>
+
+    <section class="shelf" id="shelf" aria-labelledby="shelf-title" hidden>
+      <h2 id="shelf-title">Your videos</h2>
+      <ul id="shelf-list"></ul>
+    </section>
+  </section>
+
+  <section id="thread" aria-labelledby="thread-title" hidden>
+    <div class="mine"><p class="sr">Your message</p><p class="bubble" id="mine"></p><p class="mine-look" id="mine-look"></p><p class="bubble" id="mine-change" hidden></p></div>
+    <div class="stage" id="stage">
+      <div class="dial" id="dial"><span id="who"></span><p class="speech" id="speech" aria-hidden="true"></p><div class="pace"><time id="clock" role="timer" aria-label="Time so far">0:00</time><span class="meter" aria-hidden="true"><i id="meter"></i></span></div><progress id="progress" class="sr" max="100" value="0" aria-label="How far the crew is"></progress></div>
+      <div class="screen ledge" id="screen" hidden>
+        <video id="video" playsinline loop muted preload="auto"></video>
+        <button type="button" class="big-play" id="big-play"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4.500l12.500 7.500L8 19.500z"/></svg><span>Play with sound</span></button>
+      </div>
+    </div>
+    <ol class="said" id="said" aria-label="What the crew said"></ol>
+    <div class="talk">
+      <h1 id="thread-title" class="title is-small" tabindex="-1"></h1>
+      <p id="thread-sub" class="sub"></p>
+      <div id="turn" hidden></div>
+      <div class="acts" id="acts"></div>
+      <form class="change" id="change" hidden>
+        <label for="change-text">What should be different?</label>
+        <div class="change-row"><textarea id="change-text" rows="2" maxlength="600" enterkeyhint="send" placeholder="Make the ending funnier"></textarea>
+        <button class="send" type="submit" aria-label="Change it"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19.500V5M5.500 11.200L12 4.700l6.500 6.500"/></svg></button></div>
+        <p class="form-error" id="change-error" role="alert"></p>
+      </form>
+    </div>
+    <details class="facts" id="facts" hidden><summary></summary><ul></ul></details>
+  </section>
+
+  <section id="lost" aria-labelledby="lost-title" hidden>
+    <h1 id="lost-title" class="title" tabindex="-1"></h1>
+    <p class="sub" id="lost-sub"></p>
+    <div class="ledge lost-ledge" id="lost-ledge"></div>
+    <div class="acts"><button type="button" class="btn is-gold" id="lost-again">Try now</button></div>
+  </section>
+</main>
+<div id="live" class="sr" aria-live="polite"></div>
+
+<dialog id="phone" aria-labelledby="phone-title">
+  <form method="dialog"><button class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+  <h2 id="phone-title" class="title is-small">Use it from <em>your phone</em></h2>
+  <div id="phone-body"></div>
+</dialog>
+
+<dialog id="settings" aria-labelledby="settings-title">
+  <form method="dialog"><button class="close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></form>
+  <h2 id="settings-title" class="title is-small">Settings</h2>
+  <div id="settings-body"></div>
+</dialog>
+<noscript><p class="notice">This page needs JavaScript turned on.</p></noscript>
+</body>
+</html>

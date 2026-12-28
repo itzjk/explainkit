@@ -25,6 +25,7 @@ jobs:
         if: runner.os != 'Linux'
       - run: npm run doctor
       - run: npm test
+      - run: npm run test:factory
       - name: Render a whole example end to end (Linux only)
         if: runner.os == 'Linux'
         run: |
