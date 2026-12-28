@@ -183,10 +183,11 @@ export async function parts(at, dir, say) {
   const kit = path.join(dir, 'kit');
   if (!existsSync(path.join(kit, 'node_modules', '.done'))) { say.step('Getting the drawing tools'); await packages(kit, at, { onProgress: p => say.progress(p), expect: 14e6 }); writeWhole(path.join(kit, 'node_modules', '.done'), ''); say.done('ready'); }
   say.step('Getting the browser that draws the pictures, it never shows a window'); let r = browser(at, kit);
-  if (r.missing) {
+  if (!r.ok && !r.libraries) {
+    // --force: when a cut left half of it, it is there but does not start. It touches only the one this version needs
     await new Promise((ok, no) => {
       const tmp = path.join(at.downloads, 'browser'); mkdirSync(tmp, { recursive: true }); let tail = '';
-      const p = spawn(process.execPath, [path.join(kit, 'node_modules', 'playwright', 'cli.js'), 'install', 'chromium', '--only-shell'], { cwd: kit, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...environment(at), TMPDIR: tmp, TEMP: tmp, TMP: tmp } }); let big = false;
+      const p = spawn(process.execPath, [path.join(kit, 'node_modules', 'playwright', 'cli.js'), 'install', 'chromium', '--only-shell', '--force'], { cwd: kit, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: { ...environment(at), TMPDIR: tmp, TEMP: tmp, TMP: tmp } }); let big = false;
       const read = b => { const t = String(b); tail = (tail + t).slice(-2000); if (/chrom/i.test(t)) big = true; for (const m of t.matchAll(/(\d{1,3})% of/g)) if (big) say.progress(Number(m[1]) / 100); }; p.stdout.on('data', read); p.stderr.on('data', read);
       p.on('error', no); p.on('close', code => { rmSync(tmp, { recursive: true, force: true }); if (code === 0) ok(); else no(new Trouble(/ENOSPC/.test(tail) ? 'The disk is full. Make some room and run it again.' : 'The browser did not arrive. Run it again when the internet is back.', tail.replace(/\x1b\[[0-9;]*m/g, '').trim().split('\n').pop()?.slice(0, 200))); });
     }); r = browser(at, kit);
@@ -196,7 +197,7 @@ export async function parts(at, dir, say) {
 }
 // does the drawing browser start? The same two ways the kit tries
 function browser(at, kit) {
-  const code = "import { chromium } from 'playwright'; let b; try { b = await chromium.launch(); } catch (e) { if (/Executable doesn't exist/.test(String(e))) throw e; b = await chromium.launch({ args: ['--no-sandbox'] }); } const p = await b.newPage(); await p.setContent('<b>1</b>'); await p.screenshot(); await b.close(); console.log('drawn');";
+  const code = "process.on('uncaughtException', e => { console.error('Error: ' + e.message); process.exit(1); }); import { chromium } from 'playwright'; let b; try { b = await chromium.launch(); } catch (e) { if (/Executable doesn't exist/.test(String(e))) throw e; b = await chromium.launch({ args: ['--no-sandbox'] }); } const p = await b.newPage(); await p.setContent('<b>1</b>'); await p.screenshot(); await b.close(); console.log('drawn');";
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { cwd: kit, encoding: 'utf8', timeout: 90000, windowsHide: true, env: environment(at) }), err = r.stderr || '';
   return { ok: /drawn/.test(r.stdout || ''), missing: /Executable doesn't exist/.test(err), libraries: /missing dependencies|shared libraries/i.test(err), why: (err.match(/error while loading shared libraries: [^\n]+/) || err.match(/^.*Error: ([^\n]+)/m) || [''])[0].slice(0, 200) };
 }

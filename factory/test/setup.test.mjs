@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, wri
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { FFMPEG, checkLatest, environment, from, get, newer, npmOf, places, readText, screen, tidy, writeJson } from '../install/setup.mjs';
+import { FFMPEG, checkLatest, environment, from, get, newer, npmOf, parts, places, readText, screen, tidy, writeJson } from '../install/setup.mjs';
 import { changes } from '../app/update.mjs';
 import { mirror } from './mirror.mjs';
 
@@ -43,3 +43,14 @@ test('the shell installer: every shell can read it, and it says what is wrong', 
   const r = run(['--dry-run'], { EXPLAINKIT_SOURCE: shelf }); assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /only a rehearsal/); assert.ok(!existsSync(path.join(tmp, '.explainkit')), 'a rehearsal writes nothing');
 });
 test('the remover refuses a folder that is not ours', { skip: WIN }, async () => { const { spawnSync } = await import('node:child_process'), dir = path.join(tmp, 'other'); mkdirSync(path.join(dir, 'versions'), { recursive: true }); for (const EXPLAINKIT_DIR of [dir, '/', '/usr']) assert.equal(spawnSync('/bin/sh', [new URL('../install/uninstall.sh', import.meta.url).pathname], { env: { HOME: tmp, PATH: process.env.PATH, EXPLAINKIT_DIR } }).status, 1); assert.ok(existsSync(path.join(dir, 'versions'))); });
+
+test('a drawing browser cut in half is thrown away and brought again', async () => {
+  for (const marked of [false, true]) {
+    const at = places(path.join(mkdtempSync(path.join(tmp, 'half-')), 'root')), dir = path.join(at.versions, '9.9.9'), play = path.join(dir, 'kit', 'node_modules', 'playwright'), half = path.join(at.browsers, 'chromium_headless_shell-1');
+    mkdirSync(play, { recursive: true }); mkdirSync(half, { recursive: true }); mkdirSync(path.join(at.browsers, 'cache'), { recursive: true }); writeFileSync(path.join(dir, 'kit', 'node_modules', '.done'), ''); writeFileSync(path.join(half, 'exe'), 'ha'); if (marked) writeFileSync(path.join(half, 'DONE'), '');
+    writeFileSync(path.join(play, 'package.json'), '{"name":"playwright","type":"module","exports":"./index.js"}');
+    writeFileSync(path.join(play, 'index.js'), "import { existsSync, readFileSync } from 'node:fs'; const f = process.env.PLAYWRIGHT_BROWSERS_PATH + '/chromium_headless_shell-1/exe'; export const chromium = { launch: async () => { if (!existsSync(f)) throw new Error(\"Executable doesn't exist at \" + f); if (readFileSync(f, 'utf8') !== 'whole') throw new Error('spawn UNKNOWN'); return { newPage: async () => ({ setContent() {}, screenshot() {} }), close() {} }; } };");
+    writeFileSync(path.join(play, 'cli.js'), "import { existsSync, mkdirSync, writeFileSync } from 'node:fs'; const d = process.env.PLAYWRIGHT_BROWSERS_PATH + '/chromium_headless_shell-1'; if (process.argv.includes('--force') || !existsSync(d + '/DONE')) { mkdirSync(d, { recursive: true }); writeFileSync(d + '/exe', 'whole'); writeFileSync(d + '/DONE', ''); }");
+    const quiet = { step() {}, done() {}, progress() {} }; await parts(at, dir, quiet); assert.equal(readFileSync(path.join(half, 'exe'), 'utf8'), 'whole'); assert.ok(existsSync(path.join(dir, '.ready'))); assert.ok(existsSync(path.join(at.browsers, 'cache')));
+  }
+});
