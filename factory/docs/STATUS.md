@@ -21,9 +21,19 @@ An empty home folder, with no Node, no ffmpeg and no browser that the installer 
 - With a small local model (`llama3.1:8b`, without a graphics card): it wrote a story and did not reach a video.
 - **With a free brain: none yet.** The free key from Google and copy and paste are written and tested with imitated answers. If you finish a video with one of them, tell us how it went.
 
-## Windows and Mac
+## Windows, Mac and Linux
 
-The installer is tried on the machines of GitHub (`.github/workflows/install.yml`): install, cut it in the middle, install again, open it, hear the voice, and remove it. The result of the last run is in the [Actions](https://github.com/itzjk/explainkit/actions) tab. A machine of GitHub is not the computer of a person: the icon, the warnings of the system and the look of the page were not seen there.
+The installer is tried on the machines of GitHub every time it changes (`.github/workflows/install.yml`): install in an empty home, cut it in the middle, install again, open it, update it, hear the voice, and remove it.
+
+| Computer | Install, cut, update, remove | The voice speaks |
+| --- | --- | --- |
+| Windows Server 2025, PowerShell 5.1 and 7, with and without Node | works | works |
+| Windows 11 on ARM | works | works |
+| Ubuntu | works | works |
+| Mac with Intel | works | not proven: the voice library crashed on its way out, it was repaired, and that machine has not answered yet |
+| Mac with Apple Silicon | works (also on a real MacBook Air) | works |
+
+The last runs are in the [Actions](https://github.com/itzjk/explainkit/actions) tab. A machine of GitHub is not the computer of a person: the icon, the warnings of the system and the look of the page were not seen on Windows.
 
 ## Not tried
 

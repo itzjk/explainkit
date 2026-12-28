@@ -19,7 +19,7 @@ if (!v.kit || !v.out || !v.address) fail('usage: node install/make-release.mjs -
 if (/['"`$\\\s]/.test(v.address)) fail('the address cannot have quotes, spaces or $'); // it is written inside the installers
 
 const notes = changes(readFileSync(path.join(APP, 'CHANGES.md'), 'utf8')), version = notes[0].version, out = path.resolve(v.out), stage = mkdtempSync(path.join(tmpdir(), 'explainkit-release-'));
-const skip = f => /(^|[\\/])(node_modules|\.git|\.github|\.DS_Store|test|\.gitignore)$/.test(f) || /\.(before|antes)-[\w-]+(\.\w+)?$/.test(f) || /\.(log|part|new)$/.test(f), copy = (from, to) => cpSync(from, to, { recursive: true, filter: f => !skip(path.relative(APP, f)) && !skip(f) });
+const skip = f => /(^|[\\/])(node_modules|\.git|\.github|\.DS_Store|test|out|\.gitignore)$/.test(f) || /\.(before|antes)-[\w-]+(\.\w+)?$/.test(f) || /\.(log|part|new)$/.test(f), copy = (from, to) => cpSync(from, to, { recursive: true, filter: f => !skip(path.relative(APP, f)) && !skip(f) });
 try {
   copy(path.join(APP, 'app'), path.join(stage, 'app')); mkdirSync(path.join(stage, 'install', 'icons'), { recursive: true });
   for (const f of ['setup.mjs', 'launch.mjs', 'uninstall.sh', 'uninstall.ps1']) cpSync(path.join(APP, 'install', f), path.join(stage, 'install', f));
