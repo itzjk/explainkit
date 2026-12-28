@@ -5,6 +5,7 @@ import path from 'node:path';
 import { norm } from './util.mjs';
 import { scriptText, estimateWords, readWords } from './align.mjs';
 import { DEFAULT_OUTPUT, layoutFor } from './output.mjs';
+import { CATALOG, isLoud, readEpisode, checkEpisode, timeEpisode, episodeHits } from './blocks.mjs';
 
 // parse raw script text (before stripping markers) to find which normalized word tokens are marked with *word*
 export function markedSet(raw) {
@@ -26,7 +27,7 @@ export const FUNCTION_WORDS = {
 };
 
 export const DEFAULTS = {
-  script: 'script.txt', audio: null, words: null, plan: 'plan.js', scenes: [], fixes: [],
+  script: 'script.txt', audio: null, words: null, plan: 'plan.js', episode: null, look: 'flat', scenes: [], fixes: [],
   captions: true, pulse: false, reframes: true, labelY: null, captionY: null, tail: 1.8, language: 'en', wordsPerSecond: 2.6,
   output: DEFAULT_OUTPUT,
 };
@@ -39,7 +40,7 @@ export function loadConfig(dir, overrides = {}) {
   const audio = abs(cfg.audio);
   const layout = layoutFor(cfg.output, cfg);
   return { ...cfg, output: layout.name, layout, dir, audioFile: audio && existsSync(audio) ? audio : null,
-    scriptFile: abs(cfg.script), planFile: abs(cfg.plan), sceneFiles: cfg.scenes.map(abs),
+    scriptFile: abs(cfg.script), planFile: abs(cfg.plan), episodeFile: abs(cfg.episode), sceneFiles: cfg.scenes.map(abs),
     wordsFile: cfg.words ? abs(cfg.words) : path.join(dir, 'out', 'words.json') };
 }
 
@@ -69,11 +70,15 @@ export function prepare(dir, overrides = {}) {
   const tok = [], owner = [];
   pal.forEach((w, i) => norm(w.txt).split(' ').filter(Boolean).forEach(t => { tok.push(t); owner.push(i); }));
   const end = pal[pal.length - 1].e + cfg.tail;
-  const plan = parsePlan(readFileSync(cfg.planFile, 'utf8'));
+  // a block-world project has an episode.json instead of a plan.js: its shots are the plan
+  let episode = cfg.episodeFile ? readEpisode(cfg.episodeFile) : null;
+  if (episode && CATALOG.looks.includes(cfg.look)) episode = { ...episode, look: cfg.look };
+  if (episode) { const c = checkEpisode(episode, { script: pal.map(w => w.txt).join(' ') }); if (c.errors.length) throw new Error(`${path.basename(cfg.episodeFile)} has ${c.errors.length} problem(s):\n  - ${c.errors.join('\n  - ')}`); }
+  const plan = episode ? episode.shots.map((s, i) => ({ at: s.say, scene: 'blocks', params: { shot: i }, label: s.label })) : parsePlan(readFileSync(cfg.planFile, 'utf8'));
   // each shot starts where its anchor is spoken, always searching after the previous anchor
   let from = 0; const shots = [];
   for (const r of plan) {
-    const a = norm(r.at).split(' ');
+    const a = norm(r.at).split(' ').filter(Boolean);
     let idx = -1;
     for (let i = from; i <= tok.length - a.length; i++) if (a.every((t, k) => tok[i + k] === t)) { idx = i; break; }
     if (idx < 0) throw new Error(`Anchor not found after word ${owner[from] ?? from} ("${pal[owner[from] ?? 0]?.txt}"): "${r.at}". Anchors are consecutive words from the script, in order. Word timings come from: ${source}.`);
@@ -82,14 +87,19 @@ export function prepare(dir, overrides = {}) {
   }
   shots[0].s = 0;
   shots.forEach((sh, i) => { sh.e = i + 1 < shots.length ? shots[i + 1].s : end; });
+  if (episode) episode = timeEpisode(episode, shots, tok, owner, raw);
+  const style = cfg.captionStyle || (isLoud(episode?.look) ? 'word' : 'phrase');
+  if (style === 'word' && cfg.captionY == null) cfg.layout = { ...cfg.layout, captionY: Math.round(cfg.layout.height * .69) };
   const scriptRaw = existsSync(cfg.scriptFile) ? readFileSync(cfg.scriptFile, 'utf8') : '';
-  return { shots, caps: captions(pal, { ...cfg, marks: markedSet(scriptRaw) }), fin: end, source, layout: cfg.layout, config: { captions: cfg.captions, pulse: cfg.pulse, reframes: cfg.reframes, layout: cfg.layout }, sceneFiles: cfg.sceneFiles, cfg, words: raw };
+  return { shots, caps: captions(pal, { ...cfg, captionStyle: style, marks: markedSet(scriptRaw) }), fin: end, source, layout: cfg.layout, config: { captionStyle: style, captions: cfg.captions, pulse: cfg.pulse, reframes: cfg.reframes, look: episode ? 'flat' : cfg.look, layout: cfg.layout }, sceneFiles: cfg.sceneFiles, cfg, words: raw, episode, hits: episode ? episodeHits(episode, shots) : [] };
 }
 
 // captions: 1-3 words, cut at punctuation, at pauses longer than 0.35 s and past 15 characters
 // cfg.marks (Set) — normalized tokens that appear with *word* in the script; matching word gets hi (0-based index)
 export function captions(pal, cfg) {
   const marks = cfg.marks;
+  // one word each, written the way it is said; it stays until the next one starts
+  if (cfg.captionStyle === 'word') return pal.map((w, i) => { let t = w.txt.replace(/^[“"'(]+|[.,;:"”)]+$/g, ''); const f = cfg.fixes.find(a => (a.wholeWord ? t.toUpperCase() === a.from.toUpperCase() : t.toUpperCase().includes(a.from.toUpperCase()))); if (f) t = f.wholeWord ? f.to : t.replace(new RegExp(f.from.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i'), f.to); const next = pal[i + 1]; return { s: w.s, e: next ? Math.min(next.s, w.e + .5) : w.e + .6, txt: t, ...(marks?.has(norm(w.txt)) && { hi: 0 }) }; }).filter(c => c.txt);
   const used = cfg.fixes.map(() => 0), caps = []; let cur = null;
   const FUNC = FUNCTION_WORDS[cfg.language] || FUNCTION_WORDS.en;
   pal.forEach((w, i) => {

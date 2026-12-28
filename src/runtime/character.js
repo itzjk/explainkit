@@ -2,7 +2,8 @@
 // o = { expr: normal|surprised|scared|sad|crying|determined|relieved|asleep, view: front|back, coats (0-3, each one puffs the body up),
 //       arms: down|up|typing|hug|cover, walk (0..1 phase, makes it step), gaze (-1..1), T (time, for blinking), look }
 // look = { hair: long|short, top, scarf, skin, hairColor, cap, pants, hood, glasses, badge } (see LOOKS in scenes.js)
-function hero(cx, by, s, o = {}) {
+function hero(cx, by, s, o = {}) { if (LOOK === 'cinema') inked(() => heroShape(cx, by, s, o), { ink: 3.2 * s, x: cx, y: by - 300 * s, feet: [cx, by, 130 * s] }); else heroShape(cx, by, s, o); }
+function heroShape(cx, by, s, o = {}) {
   const T = o.T || 0, coats = o.coats || 0, L = Object.assign({ hair: 'long', top: C.sweater, scarf: C.scarf, skin: C.skin, hairColor: C.hair, cap: false, pants: C.pants }, o.look || {});
   ctx.save(); ctx.translate(cx, by); ctx.scale(s, s);
   const bob = o.walk != null ? Math.abs(Math.sin(o.walk * 6)) * 6 : Math.sin(T * 2) * 2;

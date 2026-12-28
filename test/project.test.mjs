@@ -87,8 +87,8 @@ test('captions: fixes rewrite a word, wholeWord only matches whole words, times 
 for (const name of readdirSync(EXAMPLES)) {
   test(`example "${name}" prepares: every anchor is found and shots are ordered`, () => {
     const r = prepare(path.join(EXAMPLES, name));
-    assert.ok(r.shots.length >= 8);
+    assert.ok(r.shots.length >= 6);
     for (let i = 1; i < r.shots.length; i++) assert.ok(r.shots[i].s > r.shots[i - 1].s, `shot ${i + 1} of ${name} starts before shot ${i}`);
-    assert.ok(r.fin > 30 && r.fin < 120, `duration ${r.fin}`);
+    assert.ok(r.fin > 20 && r.fin < 120, `duration ${r.fin}`);
   });
 }

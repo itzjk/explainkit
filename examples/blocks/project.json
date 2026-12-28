@@ -1,0 +1,7 @@
+{
+  "script": "script.txt",
+  "audio": "narration.wav",
+  "episode": "episode.json",
+  "language": "en",
+  "captions": { "maxWords": 3 }
+}

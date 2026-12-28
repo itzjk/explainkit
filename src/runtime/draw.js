@@ -23,12 +23,14 @@ function bind(c) { ctx = c; }
 
 function rrect(px, py, w, h, r, fill, stroke, lw) {
   ctx.beginPath(); ctx.roundRect(px, py, w, h, r);
-  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (fill && LOOK === 'cinema') { const s = castShadow(w, h); ctx.fillStyle = volume(fill, px, py, w, h, false); ctx.fill(); if (s) noShadow(); }
+  else if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (stroke) { ctx.lineWidth = lw || 4; ctx.strokeStyle = stroke; ctx.stroke(); }
 }
 function circle(cx, cy, r, fill, stroke, lw) {
   ctx.beginPath(); ctx.arc(cx, cy, Math.max(0, r), 0, Math.PI * 2);
-  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (fill && LOOK === 'cinema') { const s = castShadow(r * 2, r * 2); ctx.fillStyle = volume(fill, cx - r, cy - r, r * 2, r * 2, true); ctx.fill(); if (s) noShadow(); }
+  else if (fill) { ctx.fillStyle = fill; ctx.fill(); }
   if (stroke) { ctx.lineWidth = lw || 4; ctx.strokeStyle = stroke; ctx.stroke(); }
 }
 // Centered text by default. o = { weight, font, align, base, outline (stroke width), outlineColor }
@@ -39,7 +41,7 @@ function text(s, px, py, size, color, o = {}) {
   ctx.fillStyle = color; ctx.fillText(s, px, py);
 }
 function gradient(top, bot, y0 = 0, y1 = H) { const g = ctx.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, top); g.addColorStop(1, bot); return g; }
-function background(top, bot) { ctx.fillStyle = bot ? gradient(top, bot) : top; ctx.fillRect(-200, -200, W + 400, H + 400); }
+function background(top, bot) { if (LOOK === 'cinema' && backdrop(top, bot)) return; ctx.fillStyle = bot ? gradient(top, bot) : top; ctx.fillRect(-200, -200, W + 400, H + 400); }
 function glow(cx, cy, r, color, a = 1) {
   const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
   g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -69,7 +71,7 @@ function city(seed, base, height, color, lit, litColor = C.light, o = {}) {
   const r = rng(seed); let px = -40;
   while (px < W + 40) {
     const w = 90 + r() * 120, h = height * (0.45 + r() * 0.75), top = base - h;
-    ctx.fillStyle = color; ctx.fillRect(px, top, w, h + 400);
+    const face = LOOK === 'cinema' && rgbOf(color); if (face) { const g = ctx.createLinearGradient(px, top, px + w * .4, base); g.addColorStop(0, mixTo(face, [150, 170, 230], .2)); g.addColorStop(1, mixTo(face, COOL, .35)); ctx.fillStyle = g; } else ctx.fillStyle = color; ctx.fillRect(px, top, w, h + 400);
     if (r() < .3) { ctx.fillRect(px + w * .4, top - 40, 6, 40); }
     const cols = Math.max(2, Math.floor(w / 34)), rows = Math.floor(h / 46);
     for (let f = 0; f < rows; f++) for (let c = 0; c < cols; c++) {

@@ -29,7 +29,7 @@ function runCommand({ cmd, text, out, tmp }) {
   if (!existsSync(out) || statSync(out).size === 0) throw new Error(`the TTS command finished but wrote no audio to ${out}. It has to write its audio to {out}: ${line.slice(0, 120)}`);
 }
 
-export async function narrate({ scriptFile, out, engine = 'kokoro', voice, cmd = null, piperBin, piperConfig }) {
+export async function narrate({ scriptFile, out, engine = 'kokoro', voice, cmd = null, piperBin, piperConfig, pause = 0.18 }) {
   const text = scriptText(readFileSync(scriptFile, 'utf8'));
   if (!text) throw new Error('the script is empty');
   mkdirSync(path.dirname(out), { recursive: true });
@@ -57,14 +57,14 @@ export async function narrate({ scriptFile, out, engine = 'kokoro', voice, cmd =
       for (const para of sentences(text)) {
         for (const s of para) {
           const raw = path.join(tmp, `r${n}.wav`), fixed = path.join(tmp, `p${n++}.wav`);
-          (await tts.generate(s, { voice: voice || 'af_heart' })).save(raw);
+          await (await tts.generate(s, { voice: voice || 'af_heart' })).save(raw);
           ffmpeg(['-i', raw, '-ar', '24000', '-ac', '1', '-c:a', 'pcm_s16le', fixed]); parts.push(fixed, silence(0.3));
         }
         parts.push(silence(0.4));
       }
       const list = path.join(tmp, 'list.txt');
       writeFileSync(list, parts.map(f => `file '${f.replaceAll('\\', '/')}'`).join('\n'));
-      ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-c:a', out.endsWith('.mp3') ? 'libmp3lame' : 'pcm_s16le', out]);
+      ffmpeg(['-f', 'concat', '-safe', '0', '-i', list, '-af', `silenceremove=start_periods=1:start_threshold=-42dB:start_silence=0.04:stop_periods=-1:stop_duration=${pause}:stop_threshold=-42dB`, '-c:a', out.endsWith('.mp3') ? 'libmp3lame' : 'pcm_s16le', out]);
       return out;
     }
     throw new Error(`unknown TTS engine "${engine}". Use "kokoro", "piper" or "command".`);
