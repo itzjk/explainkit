@@ -1,6 +1,8 @@
 // The words and the times of the voice, without the voice: the model is not needed for these.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import { RATE, anchor, chunksOf, clean, pairUp, tidy, tighten, timeWords, wav, wordsOf } from '../app/voice-worker.mjs';
 import { ready, speak, voices } from '../app/voice.mjs';
@@ -29,3 +31,13 @@ test('long silences get shorter and the words stay on their sound', () => {
 });
 test('times in order, inside the sound, and a wav that says its length', () => { assert.deepEqual(tidy([{ text: 'a', start: -.1, end: .2 }, { text: 'b', start: -.2, end: 5 }], 1), [{ text: 'a', start: 0, end: .2 }, { text: 'b', start: 0, end: 1 }]); const b = wav(new Float32Array(RATE)); assert.equal(b.readUInt32LE(24), RATE); assert.equal(b.length, 44 + RATE * 2); });
 test('only voices of the list', async () => { assert.ok(voices().length >= 5 && voices()[0].id === 'af_heart'); assert.equal(typeof ready(), 'boolean'); await assert.rejects(speak('a.txt', 'a.wav', { voice: '../../x' }), /does not exist/); });
+
+// a voice library made of paper: it says the letters, and it crashes when the program ends, as the real one does on some Macs
+test('a voice that crashes while it says goodbye is still a whole voice', async () => {
+  const root = mkdtempSync(path.join(tmpdir(), 'ek-voice-')), voice = path.join(root, 'voice'), lib = (name, text) => { const d = path.join(voice, 'node_modules', name); mkdirSync(d, { recursive: true }); writeFileSync(path.join(d, 'package.json'), JSON.stringify({ name, type: 'module', exports: './index.js' })); writeFileSync(path.join(d, 'index.js'), text); };
+  mkdirSync(path.join(voice, 'model'), { recursive: true }); writeFileSync(path.join(voice, 'package.json'), '{}'); writeFileSync(path.join(voice, 'model', 'tokenizer.json'), JSON.stringify({ model: { vocab: Object.fromEntries([...'abcdefghijklmnopqrstuvwxyz '].map((c, i) => [c, i])) } }));
+  lib('phonemizer', 'export const phonemize = async w => [w.toLowerCase()];'); lib('@huggingface/transformers', "export const env = {}, AutoTokenizer = { from_pretrained: async () => t => t }, StyleTextToSpeech2Model = { from_pretrained: async () => async x => ({ durations: { data: Array(x.length + 2).fill(4) } }) }; process.on('exit', () => process.abort());");
+  lib('kokoro-js', "export class KokoroTTS { constructor(m, t) { this.model = m; this.tokenizer = t; } async generate(text) { const s = text.toLowerCase().replace(/[^a-z ]/g, ''); this.tokenizer(s); await this.model(s); return { audio: Float32Array.from({ length: (s.length + 2) * 2400 }, (_, i) => Math.sin(i / 9) * .3) }; } }");
+  const before = process.env.EXPLAINKIT_DIR; process.env.EXPLAINKIT_DIR = root; const text = path.join(root, 'a.txt'); writeFileSync(text, 'One two three.');
+  try { const r = await speak(text, path.join(root, 'a.wav')); assert.deepEqual(r.words.map(w => w.text), ['One', 'two', 'three.']); assert.ok(readFileSync(r.file).length > 44); } finally { if (before === undefined) delete process.env.EXPLAINKIT_DIR; else process.env.EXPLAINKIT_DIR = before; rmSync(root, { recursive: true, force: true }); }
+});

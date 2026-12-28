@@ -173,6 +173,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   try {
     const r = await speakAll({ folder, text: readFileSync(textFile, 'utf8'), voice, speed: Number(speed) || 1, news }), list = outWav.replace(/\.wav$/i, '') + '.words.json';
     mkdirSync(path.dirname(outWav), { recursive: true }); writeFileSync(outWav + '.part', wav(r.samples)); writeFileSync(list, JSON.stringify(r.words, null, 1)); renameSync(outWav + '.part', outWav);
-    news({ done: true, seconds: r.seconds, words: list }); process.exit(0);
+    // everything is written. The voice library can crash while it says goodbye (seen on Macs), so nobody waits for that goodbye
+    process.stdout.write(JSON.stringify({ done: true, seconds: r.seconds, words: list }) + '\n', () => process.kill(process.pid, 'SIGKILL'));
   } catch (e) { news({ error: String(e?.message || e).slice(0, 400) }); process.exit(1); }
 }

@@ -59,6 +59,6 @@ export function speak(textFile, outWav, { voice = 'af_heart', speed = 1, signal,
     const file = path.resolve(outWav), p = spawn(process.execPath, [path.join(HERE, 'voice-worker.mjs'), folder(), path.resolve(textFile), file, voice, String(Number(speed) || 1)], { stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, env: environment(), signal }), quit = () => p.kill(); process.once('exit', quit);
     let end = null, error = null, tail = ''; p.stderr.on('data', b => { tail = (tail + b).slice(-1500); }); p.on('error', e => { process.off('exit', quit); no(e.name === 'AbortError' ? e : new Trouble('The voice could not start.', e.message)); });
     createInterface({ input: p.stdout }).on('line', l => { let o; try { o = JSON.parse(l); } catch { return; } if (o.done) end = o; else if (o.error) error = o.error; else if (o.percent) onProgress({ percent: o.percent, says: 'Reading it out loud.' }); });
-    p.on('close', code => { process.off('exit', quit); if (code === 0 && end) return ok({ file, seconds: end.seconds, words: readJson(end.words, []) }); return no(new Trouble('The voice stopped before the end.', error || tail.trim().split('\n').pop()?.slice(0, 200) || `code ${code}`)); });
+    p.on('close', code => { process.off('exit', quit); /* it says it is done after the files are whole, however it ends */ if (end) return ok({ file, seconds: end.seconds, words: readJson(end.words, []) }); return no(new Trouble('The voice stopped before the end.', error || tail.trim().split('\n').pop()?.slice(0, 200) || `code ${code}`)); });
   });
 }
