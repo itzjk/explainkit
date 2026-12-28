@@ -149,7 +149,7 @@ export async function video(datos, outDir, { audio = null, from = 0, to = datos.
   log(`silent video ready (${((Date.now() - t0) / 1000).toFixed(0)} s to render)`);
   if (audio && existsSync(audio)) {
     const videoDur = (n - i0) / FPS;
-    // an endless apad with -shortest never finishes on ffmpeg 7.0 when the picture is only copied, so the silence has a length
+    // the silence has a length of its own, so nothing here depends on -shortest to stop
     ffmpeg(['-i', silent, '-ss', String(from), '-t', String(videoDur), '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-af', `apad=whole_dur=${videoDur}`, '-t', String(videoDur), '-movflags', '+faststart', final], 'mux');
     rmSync(silent, { force: true });
     return { file: final, seconds: to - from, withAudio: true };
