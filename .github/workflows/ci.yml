@@ -33,7 +33,13 @@ jobs:
         run: node --test --test-timeout=300000 $(ls test/*.test.mjs | grep -vE '/(blocks|cli|crew|gallery|guides|output-render|render|scenes-golden)\.test')
       - name: The tests that draw
         shell: bash
-        run: node --test --test-concurrency=1 --test-timeout=1200000 $(ls test/*.test.mjs | grep -E '/(cli|crew|gallery|guides|output-render|render|scenes-golden)\.test')
+        # one file at a time, and if one gets stuck, what it was doing
+        run: |
+          LIMIT=""; [ "$RUNNER_OS" = Linux ] && LIMIT="timeout -k 5 420"
+          for t in crew gallery guides scenes-golden output-render render cli; do
+            echo "== $t $(date +%T)"
+            $LIMIT node --test --test-reporter=spec --test-timeout=400000 test/$t.test.mjs || { ps -eo etime,args 2>/dev/null | grep -i "[f]fmpeg"; exit 1; }
+          done
       - name: The block world (not on Windows, where these machines need many minutes for it)
         if: runner.os != 'Windows'
         run: node --test --test-timeout=1200000 test/blocks.test.mjs
