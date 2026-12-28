@@ -116,7 +116,7 @@ const clean = o => { const e = { ...o }; for (const k of Object.keys(e)) if (/^p
 /** What every program started by ExplainKit sees: our own tools first, then the person's. */
 export function environment(at = places(), state = readJson(at.state, {})) {
   const mine = [...(state.tools || []), path.dirname(process.execPath)], theirs = (process.env.PATH ?? process.env.Path ?? '').split(path.delimiter), kept = String(state.path || '').split(path.delimiter);
-  return { ...clean(process.env), PATH: [...new Set([...mine, ...theirs, ...kept].filter(Boolean))].join(path.delimiter), PLAYWRIGHT_BROWSERS_PATH: at.browsers, MESA_SHADER_CACHE_DIR: at.browsers, EXPLAINKIT_DIR: at.root, NODE_USE_ENV_PROXY: '1' };
+  return { ...clean(process.env), PATH: [...new Set([...mine, ...theirs, ...kept].filter(Boolean))].join(path.delimiter), PLAYWRIGHT_BROWSERS_PATH: at.browsers, MESA_SHADER_CACHE_DIR: at.browsers, XDG_CACHE_HOME: path.join(at.browsers, 'cache'), EXPLAINKIT_DIR: at.root, NODE_USE_ENV_PROXY: '1' };
 }
 /** npm ci with what npm keeps inside our folder: after a cut it does not download again what already arrived. */
 export function packages(folder, at, { onProgress = () => {}, expect = 0 } = {}) {

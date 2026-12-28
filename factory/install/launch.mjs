@@ -42,7 +42,7 @@ const free = port => new Promise(ok => { const s = net.createServer(); s.once('e
 export async function choosePort(first = PORT) { for (let p = first; p < first + 20; p++) if (await free(p)) return p; throw new Error('no free place to open the page'); }
 function environment() {
   const s = state(), mine = [...(s.tools || []), path.dirname(process.execPath)], all = [...mine, ...String(process.env.PATH ?? process.env.Path ?? '').split(path.delimiter), ...String(s.path || '').split(path.delimiter)].filter(Boolean), env = { ...process.env };
-  for (const k of Object.keys(env)) if (/^path$/i.test(k)) delete env[k]; return { ...env, PATH: [...new Set(all)].join(path.delimiter), PLAYWRIGHT_BROWSERS_PATH: f('browsers'), MESA_SHADER_CACHE_DIR: f('browsers'), EXPLAINKIT_DIR: ROOT, NODE_USE_ENV_PROXY: '1' };
+  for (const k of Object.keys(env)) if (/^path$/i.test(k)) delete env[k]; return { ...env, PATH: [...new Set(all)].join(path.delimiter), PLAYWRIGHT_BROWSERS_PATH: f('browsers'), MESA_SHADER_CACHE_DIR: f('browsers'), XDG_CACHE_HOME: f('browsers', 'cache'), EXPLAINKIT_DIR: ROOT, NODE_USE_ENV_PROXY: '1' };
 }
 // the person's own settings, copied before a new version touches them. They can hold a key: only their owner reads them, and they go when they are not needed
 function keepSettings() { rmSync(f('backup'), { recursive: true, force: true }); mkdirSync(f('backup'), { recursive: true, mode: 0o700 }); for (const n of settings()) { copyFileSync(path.join(HOME(), n), f('backup', n)); if (!WIN) chmodSync(f('backup', n), 0o600); } }

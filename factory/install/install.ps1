@@ -33,7 +33,11 @@ function Install-ExplainKit {
     function Write-Step([int]$number, [string]$text) { Write-Host ('  {0}/7  {1}' -f $number, $text) }
     function Test-Checksum([string]$file, [string]$sum) {
         if (-not (Test-Path -LiteralPath $file)) { return $false }
-        return ((Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -eq $sum)
+        # not Get-FileHash: this PowerShell cannot find it when it was started from PowerShell 7
+        $sha = [Security.Cryptography.SHA256]::Create()
+        $stream = [IO.File]::OpenRead((Resolve-Path -LiteralPath $file).ProviderPath)
+        try { return (([BitConverter]::ToString($sha.ComputeHash($stream)) -replace '-', '').ToLowerInvariant() -eq $sum) }
+        finally { $stream.Close(); $sha.Dispose() }
     }
     # goes on from where it was cut, and only a file with the right checksum gets its name
     function Get-Checked([string]$from, [string]$name, [string]$file, [string]$sum) {
