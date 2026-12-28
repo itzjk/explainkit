@@ -1,21 +1,58 @@
 {
   "name": "explainkit",
   "version": "0.1.0",
-  "description": "Turn a script and a narration into a vertical 2D explainer video (1080x1920 by default, 4:5 and 1:1 too) with captions, shots and a mixed soundtrack. Local, scriptable, MIT.",
+  "description": "Write one line and get a cartoon short, or turn a script into a vertical explainer video, 2D cartoon or 3D block world, with captions, shots and a mixed soundtrack. By hand, or with a crew of agents that runs on any language model. Local, MIT.",
   "type": "module",
-  "bin": { "explainkit": "bin/explainkit.mjs" },
-  "files": ["bin", "src", "fonts", "examples", "README.md", "LICENSE"],
+  "bin": {
+    "explainkit": "bin/explainkit.mjs"
+  },
+  "files": [
+    "bin",
+    "src",
+    "agents",
+    "fonts",
+    "examples",
+    "docs/blocks.md",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "doctor": "node bin/explainkit.mjs doctor",
     "example": "node bin/explainkit.mjs build examples/boat",
     "example:day": "node bin/explainkit.mjs build examples/lighthouse",
     "example:story": "node bin/explainkit.mjs build examples/endurance",
-    "test": "node --test"
+    "example:blocks": "node bin/explainkit.mjs build examples/blocks",
+    "test": "node --test --test-timeout=420000 test/*.test.mjs",
+    "test:factory": "node --test --test-timeout=420000 factory/test/*.test.mjs"
   },
-  "engines": { "node": ">=20" },
-  "dependencies": { "playwright": "~1.62.1" },
-  "keywords": ["video", "explainer", "2d-animation", "canvas", "ffmpeg", "playwright", "faceless", "shorts", "reels", "tiktok", "vertical-video", "captions"],
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "playwright": "~1.62.1",
+    "three": "^0.188.0"
+  },
+  "keywords": [
+    "2d-animation",
+    "agents",
+    "canvas",
+    "captions",
+    "explainer",
+    "faceless",
+    "ffmpeg",
+    "playwright",
+    "reels",
+    "shorts",
+    "three.js",
+    "tiktok",
+    "vertical-video",
+    "video",
+    "voxel"
+  ],
   "license": "MIT",
-  "repository": { "type": "git", "url": "git+https://github.com/itzjk/explainkit.git" },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/itzjk/explainkit.git"
+  },
   "author": "ZERACK"
 }

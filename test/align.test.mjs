@@ -46,3 +46,12 @@ test('readWords rejects a file that is not a word list', () => {
   writeFileSync(f, '{"hello": 1}');
   assert.throws(() => readWords(f), /expected an array/);
 });
+
+test('the words come from the script and the times from what was heard', async () => {
+  const { timeScript } = await import('../src/align.mjs'), w = (s, start) => { let t = start; return s.split(' ').map(x => { const q = { text: x, start: +t.toFixed(2), end: +(t + .2).toFixed(2) }; t += .25; return q; }); };
+  const got = timeScript(w('Your 64 cubes weigh 1,235 tons. You break the mine cart twice.', 1), 'Your sixty-four cubes weigh 1,235 tonnes. You break the minecart twice.');
+  assert.deepEqual(got.map(x => x.text), 'Your sixty-four cubes weigh 1,235 tonnes. You break the minecart twice.'.split(' '));
+  const at = t => got.find(x => x.text === t); assert.equal(at('tonnes.').start, 2.25); assert.equal(at('minecart').start, 3.25); assert.equal(at('minecart').end, 3.7);
+  assert.ok(at('sixty-four').start >= 1.2 && at('sixty-four').end <= 1.5 && at('sixty-four').end > at('sixty-four').start); for (let i = 1; i < got.length; i++) assert.ok(got[i].start >= got[i - 1].start);
+  const other = w('Something else was recorded here', 0); assert.equal(timeScript(other, 'If gold had real weight, your stack would break your floor.'), other);
+});

@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { mix, resolveMixAnchors } from '../src/mix.mjs';
 import { ffmpeg, run } from '../src/util.mjs';
+import { SOUNDS, synth } from '../src/synth.mjs';
+import { TUNES, compose } from '../src/music.mjs';
 
 const words = [
   { text: 'Now',    start: 1.0, end: 1.3 },
@@ -69,4 +71,18 @@ test('the output sample rate is 48000 Hz even though loudnorm upsamples internal
   const result = mix(dir, { voice: voiceFile, total: 2 });
   const probe = run('ffprobe', ['-v', 'error', '-show_entries', 'stream=sample_rate', '-of', 'csv=p=0', result.file]).stdout.trim();
   assert.equal(probe, '48000');
+});
+
+test('every built-in sound can be made, and is not silent', () => {
+  const d = mkdtempSync(path.join(tmpdir(), 'ek-synth-'));
+  for (const name of SOUNDS) { const f = synth(`synth:${name}`, d, 3), heard = run('ffmpeg', ['-i', f, '-af', 'volumedetect', '-f', 'null', '-']); const peak = +/max_volume: (-?[\d.]+)/.exec(heard.stderr || heard)?.[1]; assert.ok(peak > -40, `${name}: ${peak} dB`); }
+});
+
+test('a tune is the same for the same name and different for another one', () => {
+  for (const mood of TUNES) {
+    const a = compose(mood, 'one', 4), b = compose(mood, 'one', 4), c = compose(mood, 'two', 4);
+    assert.deepEqual(a.left, b.left, mood); assert.notDeepEqual(a.left, c.left, mood);
+    let sum = 0, peak = 0; for (const x of a.left) { sum += x * x; peak = Math.max(peak, Math.abs(x)); }
+    assert.ok(Number.isFinite(sum) && Math.sqrt(sum / a.left.length) > .04, `${mood} is too quiet`); assert.ok(peak < 1, `${mood} clips`);
+  }
 });

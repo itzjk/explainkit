@@ -1,6 +1,7 @@
 // Headless Chromium draws every frame (1080x1920, or the 4:5 or 1:1 crop of it); ffmpeg encodes them. Same time in, same frame out.
 import { writeFileSync, mkdirSync, existsSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -9,7 +10,7 @@ import { guideRects } from './guides.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const FPS = 30;
-const FACES = ['600 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', '800 40px "Barlow Condensed"',
+const FACES = ['800 40px "Montserrat"', '600 40px "Barlow Condensed"', '700 40px "Barlow Condensed"', '800 40px "Barlow Condensed"',
   '400 40px "Barlow"', '500 40px "Barlow"', '700 40px "Barlow"', '400 40px "JetBrains Mono"', '700 40px "JetBrains Mono"'];
 
 // Opens the stage page with the project's scenes loaded and every font ready before the first frame.
@@ -17,7 +18,9 @@ export async function openStage(datos) {
   let chromium;
   try { ({ chromium } = await import('playwright')); }
   catch { throw new Error('playwright is not installed. Run: npm install && npx playwright install chromium'); }
-  const launch = args => chromium.launch({ args: ['--disable-gpu-vsync', ...args] });
+  // the block world needs WebGL: the graphics card when there is one, Chromium's software renderer when there is not
+  const gl = datos.episode ? ['--allow-file-access-from-files', '--ignore-gpu-blocklist', '--enable-gpu', '--enable-unsafe-swiftshader', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : process.platform === 'linux' && existsSync('/dev/dri') ? ['--use-angle=gl-egl'] : [])] : [];
+  const launch = args => chromium.launch({ args: ['--disable-gpu-vsync', ...gl, ...args] });
   // some Linux containers and CI images refuse the sandbox: retry without it
   const browser = await launch([]).catch(e => { if (/Executable doesn't exist/.test(String(e))) throw new Error('Chromium is not installed. Run: npx playwright install chromium'); return launch(['--no-sandbox']); });
   const page = await browser.newPage({ viewport: { width: datos.layout.width / 2, height: datos.layout.height / 2 } });
@@ -25,6 +28,7 @@ export async function openStage(datos) {
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   await page.goto(pathToFileURL(path.join(HERE, 'runtime', 'index.html')).href);
+  if (datos.episode) await loadBlockWorld(page, datos.episode);
   for (const f of datos.sceneFiles) await page.addScriptTag({ path: f });
   await page.evaluate(d => window.load(d), { shots: datos.shots, caps: datos.caps, fin: datos.fin, config: datos.config });
   const fontsOk = await page.evaluate(async faces => {
@@ -44,6 +48,24 @@ export async function openStage(datos) {
     return document.getElementById('c').toDataURL(type, .92);
   }, [t, mark, guides, type]).then(u => Buffer.from(u.split(',')[1], 'base64'));
   return { frame, errors, page, close: () => browser.close() };
+}
+
+async function loadBlockWorld(page, episode) {
+  let three;
+  try { three = path.join(path.dirname(createRequire(import.meta.url).resolve('three')), 'three.module.js'); }
+  catch { throw new Error('three is not installed. Run: npm install'); }
+  const base = path.dirname(path.dirname(three)), url = p => pathToFileURL(path.join(base, p)).href;
+  await page.addScriptTag({ type: 'importmap', content: JSON.stringify({ imports: { three: pathToFileURL(three).href, 'three/addons/': url('examples/jsm') + '/' } }) });
+  await page.addScriptTag({ type: 'module', content: `import * as T from 'three'; import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'; window.THREE = { ...T, UnrealBloomPass };` });
+  await page.waitForFunction(() => window.THREE, null, { timeout: 20000 });
+  for (const f of ['blocks-world.js', 'blocks-physics.js', 'blocks-art.js', 'blocks-drawn.js', 'blocks-wild.js', 'blocks-styles.js', 'blocks-smooth.js', 'blocks-actors.js', 'blocks-props.js', 'blocks-film.js', 'blocks-operator.js', 'blocks.js']) await page.addScriptTag({ path: path.join(HERE, 'runtime', f) });
+  await page.evaluate(e => window.loadBlocks(e), episode);
+}
+
+// what the checker cannot know from the plan: who is really on screen, and who is behind a wall
+export async function inspect(datos) {
+  const st = await openStage(datos);
+  try { return await st.page.evaluate(() => window.inspectBlocks()); } finally { report(st.errors); await st.close(); }
 }
 
 function encoder(args, output) {
@@ -127,7 +149,8 @@ export async function video(datos, outDir, { audio = null, from = 0, to = datos.
   log(`silent video ready (${((Date.now() - t0) / 1000).toFixed(0)} s to render)`);
   if (audio && existsSync(audio)) {
     const videoDur = (n - i0) / FPS;
-    ffmpeg(['-i', silent, '-ss', String(from), '-t', String(videoDur), '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-af', 'apad', '-shortest', '-movflags', '+faststart', final], 'mux');
+    // the silence has a length of its own, so nothing here depends on -shortest to stop
+    ffmpeg(['-i', silent, '-ss', String(from), '-t', String(videoDur), '-i', audio, '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-af', `apad=whole_dur=${videoDur}`, '-t', String(videoDur), '-movflags', '+faststart', final], 'mux');
     rmSync(silent, { force: true });
     return { file: final, seconds: to - from, withAudio: true };
   }

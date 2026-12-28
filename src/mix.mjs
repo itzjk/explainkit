@@ -3,7 +3,7 @@
 //
 // mix.json (every key is optional; paths are relative to the project folder, "synth:name" are built-in sounds):
 //   { "music": [{ "file": "synth:pad", "from": 0, "duration": 60, "fadeIn": 1.5, "fadeOut": 3, "volume": 1 }],
-//     "hits":  [{ "file": "synth:boom", "at": 12.3 }],
+//     "hits":  [{ "file": "synth:boom", "at": 12.3 }],   ("volume": 0.3 makes one hit softer than the others)
 //     "musicVolume": 0.22, "hitVolume": 0.5, "tail": 1.4, "lufs": -14 }
 // "volume" is a number or an ffmpeg expression in t (for example "if(gt(t,30),0.6,1)").
 // "from" is the second of the video where the track enters, "duration" how long it plays.
@@ -42,8 +42,9 @@ export function resolveMixAnchors(cfg, words) {
 }
 
 // total: seconds of video; voice: path or null; words: [{ text, start, end }] or null. Returns { file, seconds }.
-export function mix(dir, { voice = null, total, words = null }) {
-  const cfg = resolveMixAnchors(mixConfig(dir), words || []);
+// hits: more sounds on top of the ones in mix.json (the block world adds the sound of each event).
+export function mix(dir, { voice = null, total, words = null, hits: more = [] }) {
+  const own = mixConfig(dir), cfg = resolveMixAnchors({ ...own, hits: [...own.hits, ...(own.autoSounds === false ? [] : more)] }, words || []);
   const out = path.join(dir, 'out'), cache = path.join(out, '.synth');
   mkdirSync(out, { recursive: true });
   const seconds = voice ? duration(voice) + cfg.tail : total;
@@ -75,7 +76,7 @@ export function mix(dir, { voice = null, total, words = null }) {
   }
   hits.forEach((h, i) => {
     inputs.push(h.path); const ms = Math.round(h.at * 1000);
-    graph.push(`[${inputs.length - 1}:a]${est},adelay=${ms}|${ms}[h${i}]`);
+    graph.push(`[${inputs.length - 1}:a]${est}${h.volume == null ? '' : `,volume=${h.volume}`},adelay=${ms}|${ms}[h${i}]`);
   });
   if (hits.length) { graph.push(`${hits.map((_, i) => `[h${i}]`).join('')}amix=inputs=${hits.length}:normalize=0,volume=${cfg.hitVolume}[hits]`); parts.push('[hits]'); }
   // A single part needs no amix — amix=inputs=1 is the other shape that trips the same assertion.

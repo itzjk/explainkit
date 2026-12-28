@@ -5,7 +5,7 @@
 const C_HI = '#ffd166'; // accent color for *marked* words in captions
 let DATA = null, STAGE_CTX = null, FRAME_CTX = null;
 window.load = d => {
-  DATA = d;
+  DATA = d; LOOK = d.config.look || 'flat';
   const L = d.config.layout, canvas = document.getElementById('c');
   canvas.width = L.width; canvas.height = L.height;
   canvas.style.width = L.width / 2 + 'px'; canvas.style.height = L.height / 2 + 'px';
@@ -23,8 +23,14 @@ function label(txt, t0, t) {
   rrect(-w / 2, -66, w, 132, 22, 'rgba(10,12,18,.82)', 'rgba(255,255,255,.9)', 5);
   text(txt, 0, 6, 92, C.white); ctx.restore(); ctx.globalAlpha = 1;
 }
+// one word at a time, as it is said: big round letters with a thick dark edge
+function oneWord(c, t) {
+  const s = .72 + .28 * easeOut((t - c.s) * 11) + .06 * Math.sin(clamp((t - c.s) * 7) * Math.PI); let size = 112; const set = () => { ctx.font = `800 ${size}px "Montserrat"`; }; set(); while (ctx.measureText(c.txt).width > 860) { size -= 4; set(); }
+  ctx.save(); ctx.translate(DATA.config.layout.width / 2, DATA.config.layout.captionY + (typeof STAGE3D !== 'undefined' && STAGE3D?.captionShift || 0) * DATA.config.layout.height / H); ctx.scale(s, s); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round'; ctx.shadowColor = 'rgba(0,0,0,.45)'; ctx.shadowBlur = 14; ctx.shadowOffsetY = 8;
+  ctx.strokeStyle = '#14161c'; ctx.lineWidth = size * .24; ctx.strokeText(c.txt, 0, 0); ctx.shadowColor = 'transparent'; ctx.fillStyle = c.hi == null ? '#ffffff' : '#ffd21f'; ctx.fillText(c.txt, 0, 0); ctx.restore();
+}
 function caption(t) {
-  const c = DATA.caps.find(k => t >= k.s && t < k.e); if (!c) return;
+  const c = DATA.caps.find(k => t >= k.s && t < k.e); if (!c) return; if (DATA.config.captionStyle === 'word') return oneWord(c, t);
   const a = clamp((t - c.s) * 9), s = 1.12 - .12 * easeOut(a);
   ctx.save(); ctx.translate(DATA.config.layout.width / 2, DATA.config.layout.captionY); ctx.scale(s, s);
   ctx.shadowColor = 'rgba(0,0,0,.6)'; ctx.shadowBlur = 18;
@@ -68,16 +74,19 @@ window.render = t => {
   const s = sh[i], d = s.e - s.s, lt = t - s.s, p = clamp(lt / d);
   bind(STAGE_CTX);
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
-  const long = cfg.reframes && d > 3.4 && i < sh.length - 1, sub = long ? Math.floor(lt / REFRAME_EVERY) : 0, st = long ? lt - sub * REFRAME_EVERY : lt;
+  const world = s.scene === 'blocks'; // the block world moves its own camera, so the picture itself is not zoomed
+  const long = !world && cfg.reframes && d > 3.4 && i < sh.length - 1, sub = long ? Math.floor(lt / REFRAME_EVERY) : 0, st = long ? lt - sub * REFRAME_EVERY : lt;
   const enc = long ? FRAMES[(sub + i) % FRAMES.length] : FRAMES[0];
-  const push = 1 + .045 * clamp(st / (long ? REFRAME_EVERY : d)), pop = st < .14 ? 1 + .035 * (1 - st / .14) : 1, sc = enc[0] * push * pop;
+  const push = world ? 1 : 1 + .045 * clamp(st / (long ? REFRAME_EVERY : d)), pop = st < .14 ? 1 + .035 * (1 - st / .14) : 1, sc = enc[0] * push * pop;
   ctx.save(); ctx.translate(540 + enc[1], 960 + enc[2]); ctx.scale(sc, sc); ctx.translate(-540, -960);
   if (!ESC[s.scene]) throw new Error(`unknown scene: ${s.scene}`);
+  if (LOOK === 'cinema' && !world) { ctx.translate(540, 960); ctx.rotate(Math.sin(t * .5) * .004); ctx.translate(-540 + Math.sin(t * .7) * 5, -960 + Math.cos(t * .6) * 6); }
   ESC[s.scene](p, s.params || {}, t);
   ctx.restore();
+  if (LOOK === 'cinema' && !world) finish(t);
   bind(FRAME_CTX);
   if (STAGE_CTX !== FRAME_CTX) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(STAGE_CTX.canvas, 0, L.cropY, L.width, L.height, 0, 0, L.width, L.height); }
-  vignette(L);
+  if (!world) vignette(L);
   if (s.label) label(s.label, s.s + .05, t);
   if (cfg.captions) caption(t);
   if (cfg.pulse) { const prev = sh[i - 1] ? sh[i - 1].bpm : s.bpm; pulse(t, lerp(prev, s.bpm || 90, clamp(lt / 1.5))); }

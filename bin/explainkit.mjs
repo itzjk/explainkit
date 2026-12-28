@@ -4,11 +4,14 @@ import { existsSync, mkdirSync, writeFileSync, readFileSync, copyFileSync } from
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { prepare, loadConfig } from '../src/project.mjs';
-import { estimateWords, whisperWords, writeWords, scriptText, readWords } from '../src/align.mjs';
+import { estimateWords, whisperWords, writeWords, scriptText, readWords, timeScript } from '../src/align.mjs';
 import { mix } from '../src/mix.mjs';
 import { narrate } from '../src/tts.mjs';
+import { reviewSheet } from '../src/review.mjs';
 import { writeCaptionFiles } from '../src/subtitles.mjs';
-import { stills, sheet, video, gif } from '../src/render.mjs';
+import { stills, sheet, video, gif, inspect } from '../src/render.mjs';
+import { readEpisode, checkEpisode, directionNotes, CATALOG } from '../src/blocks.mjs';
+import { crew } from '../src/crew.mjs';
 import { gallery } from '../src/gallery.mjs';
 import { have, run, findOnPath } from '../src/util.mjs';
 import { whisperDoctor } from '../src/whisper-model.mjs';
@@ -29,21 +32,33 @@ const HELP = `explainkit: script + narration -> vertical 2D explainer video (108
   explainkit align <dir> [--engine estimate|whisper] [--model ggml.bin]   write out/words.json
   explainkit prosody <dir> [--out file]     apply [slow]/[fast]/[low]/[high]/[quiet]/[loud] markers -> out/voice-prosody.wav
   explainkit mix <dir>                      write out/audio-final.m4a
-  explainkit tts <dir> --engine kokoro|command [--voice af_heart] [--cmd "..."]   make narration.wav from the script
+  explainkit tts <dir> --engine kokoro|command [--voice af_heart] [--pause 0.18] [--cmd "..."]   make narration.wav from the script
   explainkit tts <dir> --engine piper --voice voice.onnx [--piper-bin piper] [--piper-config voice.onnx.json]
+  explainkit crew <dir> [--topic "..."] [--with codex|claude|gemini|ollama:MODEL|"command"] [--seconds 55] [--language en]
+                                            agents that write a whole block-world episode: idea, facts, script, sets and shots
+                --look cinema|wild|stick|toy|drawn|game   lit like a film, loud and fast with real falling, flat round-headed people
+                in a painted place, shiny plastic people with big faces, a 2D cartoon, or plain
+                --avoid "..."   a subject already taken (repeat it for more)
+                --script text.txt --audio voice.mp3   start from a script, or from a script and its recording: the crew only builds,
+                films and reviews, and every cut follows that voice. --brief notes.md: what you already want to see in each part
+                --redo script|sets|shots|review   do that step and the ones after it again; --model NAME picks the engine's model
+  explainkit new <dir> --blocks             create a block-world starter (episode.json instead of plan.js)
+  explainkit check <dir>                    say what is wrong in an episode.json, and who ends up off the screen
+  explainkit blocks                         every block, character, pose, item and event the block world knows
   explainkit doctor                         check ffmpeg, Chromium, fonts, and the whisper model if you use it
 
-Common options: --audio <file> uses that narration instead of project.json's "audio".
+Common options: --look cinema|flat changes the finish of the 2D scenes (project.json "look").
+                --audio <file> uses that narration instead of project.json's "audio".
                 --output 9:16|4:5|1:1 sets the video size (1080x1920, 1080x1350, 1080x1080) instead of project.json's "output".
 Docs: README.md`;
 
 const { values: v, positionals: pos } = parseArgs({ allowPositionals: true, options: {
-  audio: { type: 'string' }, at: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' },
+  audio: { type: 'string' }, script: { type: 'string' }, brief: { type: 'string' }, at: { type: 'string' }, every: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' },
   engine: { type: 'string' }, model: { type: 'string' }, voice: { type: 'string' }, cmd: { type: 'string' }, 'piper-bin': { type: 'string' }, 'piper-config': { type: 'string' }, width: { type: 'string' },
-  fps: { type: 'string' }, out: { type: 'string' }, output: { type: 'string' }, guides: { type: 'boolean' }, jobs: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
+  fps: { type: 'string' }, out: { type: 'string' }, output: { type: 'string' }, guides: { type: 'boolean' }, jobs: { type: 'string' }, topic: { type: 'string' }, look: { type: 'string' }, pause: { type: 'string' }, avoid: { type: 'string', multiple: true }, with: { type: 'string' }, seconds: { type: 'string' }, language: { type: 'string' }, redo: { type: 'string' }, blocks: { type: 'boolean' }, 'no-review': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
 const [command, arg] = pos;
 const dirOf = () => { if (!arg) fail(`usage: explainkit ${command} <project-folder>`); return path.resolve(arg); };
-const overrides = () => ({ ...(v.audio ? { audio: path.resolve(v.audio) } : {}), ...(v.output !== undefined ? { output: v.output } : {}) });
+const overrides = () => ({ ...(v.look ? { look: v.look } : {}), ...(v.audio ? { audio: path.resolve(v.audio) } : {}), ...(v.output !== undefined ? { output: v.output } : {}) });
 const fail = m => { console.error(`error: ${m}`); process.exit(1); };
 const num = (x, d) => (x === undefined ? d : Number(x));
 
@@ -51,7 +66,7 @@ async function alignStep(dir, cfg) {
   const engine = v.engine || 'estimate';
   const lang = cfg.language;
   let words;
-  if (engine === 'whisper') { if (!cfg.audioFile) fail('--engine whisper needs narration audio (project.json "audio" or --audio)'); words = whisperWords(cfg.audioFile, { model: v.model, language: lang }); }
+  if (engine === 'whisper') { if (!cfg.audioFile) fail('--engine whisper needs narration audio (project.json "audio" or --audio)'); words = whisperWords(cfg.audioFile, { model: v.model, language: lang }); if (cfg.scriptFile && existsSync(cfg.scriptFile)) words = timeScript(words, scriptText(readFileSync(cfg.scriptFile, 'utf8'))); }
   else if (engine === 'estimate') words = estimateWords(scriptText(readFileSync(cfg.scriptFile, 'utf8')), { audio: cfg.audioFile, wps: cfg.wordsPerSecond });
   else fail(`unknown engine "${engine}" (estimate or whisper)`);
   mkdirSync(path.join(dir, 'out'), { recursive: true });
@@ -79,6 +94,15 @@ function doctor() {
   }, () => ok(false, 'playwright installed', 'npm install')).then(() => { console.log(bad ? `\n${bad} problem(s)` : '\nall good'); process.exit(bad ? 1 : 0); });
 }
 
+// one frame per shot on a single picture, and what the renderer knows about who is visible
+function newBlocks(dir) {
+  if (existsSync(path.join(dir, 'project.json'))) fail(`${dir} already has a project`);
+  mkdirSync(dir, { recursive: true });
+  const from = path.join(ROOT, 'examples', 'blocks'), files = ['script.txt', 'episode.json', 'project.json', 'mix.json'];
+  for (const f of files) copyFileSync(path.join(from, f), path.join(dir, f)); writeFileSync(path.join(dir, '.gitignore'), 'out/\n');
+  console.log(`created ${dir}\n  1. edit script.txt and episode.json (docs/blocks.md explains every field)\n  2. explainkit check ${dir}\n  3. explainkit build ${dir}`);
+}
+
 function scaffold(dir) {
   if (existsSync(path.join(dir, 'project.json'))) fail(`${dir} already has a project`);
   mkdirSync(dir, { recursive: true });
@@ -98,16 +122,32 @@ async function main() {
   if (v.jobs !== undefined && !['build', 'render'].includes(command)) fail('--jobs only works with build and render');
   if (v.jobs !== undefined && !/^[1-9]\d*$/.test(v.jobs)) fail(`--jobs must be a whole number of 1 or more, got "${v.jobs}"`);
   if (command === 'doctor') return doctor();
-  if (command === 'new') { if (!arg) fail('usage: explainkit new <dir>'); return scaffold(path.resolve(arg)); }
+  if (command === 'new') { if (!arg) fail('usage: explainkit new <dir>'); return (v.blocks ? newBlocks : scaffold)(path.resolve(arg)); }
+  if (command === 'blocks') return Object.entries(CATALOG).forEach(([k, l]) => console.log(`${k} (${l.length})\n  ${l.join(' ')}\n`));
   if (command === 'gallery') {
     const outFile = path.resolve(v.out || path.join(process.cwd(), 'out', 'gallery.jpg'));
-    const r = await gallery(outFile);
+    const r = await gallery(outFile, { look: v.look });
     return console.log(`${r.scenes.length} scenes -> ${path.relative(process.cwd(), r.file)}`);
   }
   const dir = dirOf(), out = path.join(dir, 'out');
   const cfg = () => loadConfig(dir, overrides());
   switch (command) {
     case 'align': return alignStep(dir, cfg());
+    case 'crew': {
+      const secs = num(v.seconds, 55); if (!(secs >= 15 && secs <= 180)) fail('--seconds goes from 15 to 180');
+      mkdirSync(dir, { recursive: true });
+      await crew(dir, { topic: v.topic || null, using: v.with, model: v.model || null, language: v.language || 'en', seconds: secs, redo: v.redo || null, look: v.look || null, avoid: [].concat(v.avoid || []), script: v.script || null, audio: v.audio || null, brief: v.brief || null, render: v['no-review'] ? null : d => reviewSheet(d, overrides()) });
+      if (v.audio) return console.log(`\nnext: explainkit build ${arg}`);
+      return console.log(`\nnext:\n  1. read ${path.join(arg, 'facts.md')} and check every line\n  2. a voice: explainkit tts ${arg} --engine kokoro  (or put your own at ${path.join(arg, 'narration.wav')})\n  3. explainkit align ${arg} --engine whisper, then explainkit build ${arg}`);
+    }
+    case 'check': {
+      const c = cfg(); if (!c.episodeFile) fail('check is for block-world projects: project.json has no "episode"');
+      const r = checkEpisode(readEpisode(c.episodeFile), { script: scriptText(readFileSync(c.scriptFile, 'utf8')) });
+      r.errors.forEach(e => console.log(`FAIL ${e}`)); r.warnings.forEach(e => console.log(`warn ${e}`)); if (r.errors.length) process.exit(1);
+      directionNotes(readEpisode(c.episodeFile)).forEach(e => console.log(`note ${e}`));
+      for (const s of await inspect(prepare(dir, overrides()))) { for (const [n, a] of Object.entries(s.actors)) if (a.seen < 2) console.log(`warn shot ${s.shot}: ${n} is ${a.off >= a.hidden ? 'off the screen' : 'hidden behind blocks'} most of the time`); s.notes.forEach(n => console.log(`warn shot ${s.shot}: ${n}`)); }
+      return console.log('checked');
+    }
     case 'prosody': {
       const c = cfg();
       if (!c.audioFile) fail('prosody needs narration audio (project.json "audio" or --audio)');
@@ -125,12 +165,12 @@ async function main() {
       return;
     }
     case 'mix': {
-      const d = prepare(dir, overrides()); const r = mix(dir, { voice: d.cfg.audioFile, total: d.fin, words: d.words });
+      const d = prepare(dir, overrides()); const r = mix(dir, { voice: d.cfg.audioFile, total: d.fin, words: d.words, hits: d.hits });
       return console.log(`audio ${r.seconds.toFixed(1)} s -> ${r.file}`);
     }
     case 'tts': {
       const c = cfg(); const o = path.resolve(v.out || (c.audio ? path.resolve(dir, c.audio) : path.join(dir, 'narration.wav')));
-      await narrate({ scriptFile: c.scriptFile, out: o, engine: v.engine || 'kokoro', voice: v.voice, cmd: v.cmd, piperBin: v['piper-bin'], piperConfig: v['piper-config'] });
+      await narrate({ scriptFile: c.scriptFile, out: o, engine: v.engine || 'kokoro', voice: v.voice, cmd: v.cmd, piperBin: v['piper-bin'], piperConfig: v['piper-config'], ...(v.pause ? { pause: Number(v.pause) } : {}) });
       return console.log(`narration -> ${o}`);
     }
     case 'frames': {
@@ -162,7 +202,7 @@ async function main() {
       }
       const d = prepare(dir, overrides());
       console.log(`${d.shots.length} shots, ${d.caps.length} captions, ${d.fin.toFixed(1)} s (timings: ${d.source})`);
-      const m = command === 'build' || !existsSync(path.join(out, 'audio-final.m4a')) ? mix(dir, { voice: d.cfg.audioFile, total: d.fin, words: d.words }) : { file: path.join(out, 'audio-final.m4a') };
+      const m = command === 'build' || !existsSync(path.join(out, 'audio-final.m4a')) ? mix(dir, { voice: d.cfg.audioFile, total: d.fin, words: d.words, hits: d.hits }) : { file: path.join(out, 'audio-final.m4a') };
       const r = await video(d, out, { audio: m.file, from: num(v.from, 0), to: num(v.to, d.fin), jobs: v.jobs === undefined ? null : Number(v.jobs) });
       return console.log(`done: ${r.file}${d.cfg.audioFile ? '' : '\nnote: no narration audio found, so this has music only and estimated timings. Add narration.mp3 (see README) and run build again.'}`);
     }

@@ -92,4 +92,22 @@ export function whisperWords(audio, { model, language = 'en', env = process.env,
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
+// The recognizer gives the times, the script gives the words: it may hear "tons" for "tonnes", or "mine cart" for "minecart",
+// and the captions, the shots and the "when" of every event are written with the words of the script.
+// Both are compared letter by letter. If the audio says something else altogether, what was heard is kept.
+export function timeScript(heard, text) {
+  const words = text.split(/\s+/).filter(t => norm(t)), a = [], b = []; words.forEach((t, i) => { for (const c of norm(t)) a.push([c, i]); });
+  heard.forEach(h => { const l = [...norm(h.text)]; l.forEach((c, k) => b.push([c, h.start + (h.end - h.start) * k / l.length, h.start + (h.end - h.start) * (k + 1) / l.length])); });
+  const n = a.length, m = b.length; if (!n || !m || n * m > 2e8) return heard;
+  const from = new Uint8Array((n + 1) * (m + 1)); let row = Uint32Array.from({ length: m + 1 }, (_, j) => j); from.fill(2, 0, m + 1);
+  for (let i = 1; i <= n; i++) { const next = new Uint32Array(m + 1); next[0] = i; from[i * (m + 1)] = 1; for (let j = 1; j <= m; j++) { const d = row[j - 1] + (a[i - 1][0] === b[j - 1][0] ? 0 : 1.5), u = row[j] + 1, l = next[j - 1] + 1, best = Math.min(d, u, l); next[j] = best; from[i * (m + 1) + j] = best === d ? 0 : best === u ? 1 : 2; } row = next; }
+  const hit = words.map(() => ({ n: 0, start: Infinity, end: 0 })); let same = 0; for (let i = n, j = m; i > 0 && j > 0;) { const k = from[i * (m + 1) + j]; if (k === 0) { if (a[i - 1][0] === b[j - 1][0]) { const h = hit[a[i - 1][1]]; h.n++; same++; h.start = Math.min(h.start, b[j - 1][1]); h.end = Math.max(h.end, b[j - 1][2]); } i--; j--; } else if (k === 1) i--; else j--; }
+  if (same < Math.max(n, m) * .6) return heard;
+  const out = words.map((t, i) => (hit[i].n * 2 >= norm(t).length ? { text: t, start: hit[i].start, end: hit[i].end } : { text: t })), last = heard[heard.length - 1].end;
+  for (let i = 0; i < out.length; i++) if (out[i].start === undefined) { // not recognized, such as a number read aloud: it takes the time between its neighbours
+    let j = i; while (j < out.length && out[j].start === undefined) j++; const s = i ? out[i - 1].end : heard[0].start, e = Math.max(s, j < out.length ? out[j].start : last), w = out.slice(i, j).map(x => weight(x.text).w), sum = w.reduce((x, y) => x + y, 0); let t = s; for (let k = i; k < j; k++) { out[k].start = t; t += (e - s) * w[k - i] / sum; out[k].end = t; }
+  }
+  for (let i = 1; i < out.length; i++) { out[i].start = Math.max(out[i].start, out[i - 1].start); out[i].end = Math.max(out[i].end, out[i].start); } return out.map(w => ({ text: w.text, start: +w.start.toFixed(3), end: +w.end.toFixed(3) }));
+}
+
 export function writeWords(file, words) { writeFileSync(file, JSON.stringify(words, null, 1)); }

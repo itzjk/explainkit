@@ -1,0 +1,1 @@
+{ "name": "explainkit-voice", "version": "1.0.0", "private": true, "license": "MIT", "dependencies": { "kokoro-js": "1.2.1" } }

@@ -15,7 +15,7 @@ export const SCENE_PARAMS = {
 
 const COLS = 4;
 
-export async function gallery(outFile) {
+export async function gallery(outFile, { look = 'flat' } = {}) {
   const outDir = path.dirname(outFile);
   mkdirSync(outDir, { recursive: true });
   const layout = layoutFor('9:16');
@@ -24,7 +24,7 @@ export async function gallery(outFile) {
     caps: [],
     fin: 2,
     layout,
-    config: { captions: false, pulse: false, reframes: false, layout },
+    config: { captions: false, pulse: false, reframes: false, look, layout },
     sceneFiles: [],
   };
   const st = await openStage(dummy);
@@ -38,7 +38,7 @@ export async function gallery(outFile) {
     }));
     await st.page.evaluate(d => window.load(d), {
       shots, caps: [], fin: names.length * 2,
-      config: { captions: false, pulse: false, reframes: false, layout },
+      config: { captions: false, pulse: false, reframes: false, look, layout },
     });
     for (let i = 0; i < names.length; i++) {
       const buf = await st.page.evaluate(([t, name]) => {
