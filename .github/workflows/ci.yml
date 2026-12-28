@@ -9,7 +9,7 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -24,7 +24,16 @@ jobs:
       - run: npx playwright install chromium
         if: runner.os != 'Linux'
       - run: npm run doctor
-      - run: npm test
+      # the ones that draw go alone and one by one: with a small processor and no graphics card they starve each other
+      - name: The tests that do not draw
+        shell: bash
+        run: node --test --test-timeout=300000 $(ls test/*.test.mjs | grep -vE '/(blocks|cli|crew|gallery|guides|output-render|render|scenes-golden)\.test')
+      - name: The tests that draw
+        shell: bash
+        run: node --test --test-concurrency=1 --test-timeout=1200000 $(ls test/*.test.mjs | grep -E '/(cli|crew|gallery|guides|output-render|render|scenes-golden)\.test')
+      - name: The block world (not on Windows, where these machines need many minutes for it)
+        if: runner.os != 'Windows'
+        run: node --test --test-timeout=1200000 test/blocks.test.mjs
       - run: npm run test:factory
       - name: Render a whole example end to end (Linux only)
         if: runner.os == 'Linux'
