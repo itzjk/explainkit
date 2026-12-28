@@ -2,11 +2,35 @@
 
 # explainkit
 
-**Turn a script and a narration into a vertical 2D explainer video (1080x1920, 30 fps; 4:5 and 1:1 too) with shots, word-by-word captions and a mixed soundtrack. Everything runs on your machine. MIT licensed.**
+![Nine masked figures in black hoods with purple light, and the name ExplainKit](docs/explainkit.jpg)
+
+**Turn a script into a vertical explainer video (1080x1920, 30 fps; 4:5 and 1:1 too): a 2D cartoon or a 3D block world, with shots, word-by-word captions and a mixed soundtrack. Write it yourself, or let a small crew of agents make it from one sentence. Everything is drawn on your machine. MIT licensed.**
 
 ![A steel boat flips over, then a keel brings it back upright](docs/boat.gif) ![A lighthouse keeper at a door, the knocking starts](docs/lighthouse.gif) ![A ship trapped in the ice, silhouettes](docs/endurance.gif)
 
 *Three finished examples, all drawn by this engine from the files in `examples/`. The GIFs are silent previews.*
+
+## The easy way: write one line
+
+There is a version with a page, for people who do not program. You paste one line in your computer, write an idea such as *"In this town, everyone is poor, except me"*, and nine small agents look for the story, check it, write it, build the town and film it. It runs on your own computer and there is no account with us.
+
+**Mac and Linux**
+
+```bash
+curl -fsSL https://byzerack.com/install.sh | sh
+```
+
+**Windows**
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://byzerack.com/install.ps1 | iex"
+```
+
+You can read what the line does before you paste it: [install.sh](factory/install/install.sh), [install.ps1](factory/install/install.ps1). How to use it: [factory/README.md](factory/README.md). It is an early version: [what is proven and what is not](factory/docs/STATUS.md).
+
+The rest of this page is for people who want to use the engine from the command line.
+
+## How the engine works, in short
 
 You write the narration and a short shot list. explainkit finds the second each word is spoken, starts every shot on its words, draws each frame in headless Chromium, writes the captions, ducks the music under the voice, normalizes loudness and encodes the file. No timeline, no editor, no upload: nothing leaves your computer.
 
@@ -48,6 +72,44 @@ Each one is a complete project (script, plan, custom scenes, mix) written from s
 | [`examples/endurance`](examples/endurance) | A real story told in silhouettes with the protagonist in every shot | Flat shapes, one color grade per shot, a `man()` silhouette that is reused in all scenes |
 | [`examples/myth`](examples/myth) | Myth-busting: state the claim, show the evidence, reveal the fact | A `claim` card that flips between MYTH (red) and FACT (green), a `tower` scene with a periodic lightning bolt and a strike counter, and a `pathmap` diagram that shows why the tallest target always wins |
 
+## Block-world shorts
+
+The blocky "explained in one minute" shorts, made on your computer from one JSON file. There is no game to install, no screen recording and no video generator: the world, the characters, the light and the sounds are all drawn by this repository.
+
+![A chicken made of blocks and a cube of gold that breaks the floor](docs/wild.gif) ![A plastic boy in a red hoodie in front of a house that gets smaller](docs/toy.gif)
+
+*Two of the six looks, `wild` and `toy`. Drawn by this repository, no game and no recording.*
+
+```bash
+npx explainkit new my-short --blocks            # script.txt + episode.json, ready to edit
+npx explainkit check my-short                   # every mistake, where it is and what would fix it
+npx explainkit frames my-short --at 2,8,14      # look before you render
+npx explainkit build my-short                   # my-short/out/video.mp4
+npx explainkit build my-short --look drawn      # the same story as a 2D cartoon
+```
+
+`episode.json` says which places exist, who is in them and what happens while each phrase is spoken: blocks fall, water pours, a timer runs, somebody panics. It is data, not code. [docs/blocks.md](docs/blocks.md) explains every field, and `examples/blocks` is a complete one.
+
+### Let the crew make it
+
+```bash
+npx explainkit crew my-short --topic "why crops grow at half speed" --with codex
+```
+
+Nine small agents that know how to do one thing each: find an idea nobody expects, check its facts, propose ten first sentences, pick the one a stranger would stop for, write, edit, build the sets, direct the shots, then watch the result and send back what looks wrong. They run on whatever you already have: `--with codex`, `claude`, `gemini`, `ollama:<model>` or any command that reads a prompt and prints an answer. What a model answers is read as data and checked by plain code; nothing it writes is ever executed. The prompts are plain text in [`agents/`](agents), so you can teach them your own style. A look also changes the kind of story they go for: [the six looks](docs/looks.md), what each one is for and what it is bad at.
+
+Already have the text, or the text and its recording? The crew starts at the sets, never touches a word or a second of it, and cuts to that voice:
+
+```bash
+npx explainkit crew my-short --look toy --script story.txt --audio voice.mp3 --brief notes.md
+```
+
+`--brief` is optional: a plain text with what you already want to see in each part.
+
+The crew leaves a `facts.md` with every claim the video makes. Open it and check them before you publish: a model can be wrong.
+
+This project is not Minecraft, contains nothing from it and is not affiliated with or endorsed by Mojang or Microsoft. Platforms do not pay for the same template repeated a hundred times, so bring your own characters, your own subjects and your own opinion.
+
 ## How it works
 
 ```
@@ -66,8 +128,8 @@ mix.json + your music ─► mix (duck under voice, -14 LUFS) ─► audio-final
    - bring your own `words.json`, or whisper.cpp JSON: both are read.
 3. **Scenes.** A scene is a function `ESC.name = (p, P, T) => { ... }` that draws a whole shot on the 1080x1920 stage (4:5 and 1:1 videos keep the middle of it, see [Output sizes](#output-sizes)): `p` is progress through the shot (0 to 1), `P` its params, `T` the absolute time. The same `T` always gives the same frame, so you can check any second without rendering the video (`explainkit frames`). `src/runtime/draw.js` has the drawing helpers (backgrounds, glow, stars, city skyline, clock, phone, speech bubble...), `character.js` an articulated character with eight expressions, `scenes.js` a few generic scenes (`title`, `face`, `dialogue`, `calendar`, `sunrise`...). Run `explainkit gallery` for a contact sheet of all of them.
 4. **Overlay.** Long shots re-frame every 2.3 s so a still scene still reads as cuts. Captions are 1-3 words, cut at punctuation and pauses, and never leave a word like "the" alone at the end. Optional heart-rate monitor (`"pulse": true`). Wrap a word in asterisks in the script (`A solid block *sinks* like a stone.`) to color it gold in its caption; the asterisks are not spoken.
-5. **Voice.** A voice is an audio file you provide. Optional adapters: `explainkit tts --engine command --cmd 'espeak-ng -f {in} -w {out}'` for any text-to-speech program, `--engine piper` for the fast local Piper voice with no Python ([docs/piper.md](docs/piper.md): what to download, the voice license, the exact command), or `--engine kokoro` for the open Kokoro-82M voice through the optional `kokoro-js` package (the model downloads on first use, about 90 MB, from Hugging Face). Check the license of whatever voice you use before you publish. The Kokoro adapter follows the package's documented API but has not been run end to end by the maintainers yet ([#14](https://github.com/itzjk/explainkit/issues/14)); the `command` adapter and the audio-file path are the verified ones. The Piper preset is tested against a stand-in program that follows Piper's options, not yet against a real Piper. After generating the take, `explainkit prosody` applies optional per-sentence markers (`[slow]`, `[fast]`, `[low]`, `[high]`, `[quiet]`, `[loud]`) from the script to vary tempo, pitch and level across sentences — see [Per-sentence prosody](#per-sentence-prosody).
-6. **Sound.** `mix.json` lists music tracks and hit sounds. Music ducks under the voice with sidechain compression and the result is normalized to -14 LUFS (a 42-second example measured -14.3 LUFS). Built-in `synth:pad`, `synth:drone`, `synth:boom`, `synth:tick` and `synth:rise` are computed from sine waves and noise, so there is no audio to license: bring your own tracks when you want real music, and only use music you have the rights to. This repository contains no recorded audio. `at` (for hits) and `from` (for music entries) accept a word anchor instead of a fixed second — `{ "file": "synth:boom", "at": { "words": "Now it floats" } }` — so the cue moves with the words when you re-record the narration. An anchor that is not found in the script is a clear error that names it.
+5. **Voice.** A voice is an audio file you provide. Optional adapters: `explainkit tts --engine command --cmd 'espeak-ng -f {in} -w {out}'` for any text-to-speech program, `--engine piper` for the fast local Piper voice with no Python ([docs/piper.md](docs/piper.md): what to download, the voice license, the exact command), or `--engine kokoro` for the open Kokoro-82M voice through the optional `kokoro-js` package (the model downloads on first use, about 90 MB, from Hugging Face). Check the license of whatever voice you use before you publish. The Kokoro adapter has been run end to end on Linux with `kokoro-js` 1.2 (four voices, one paragraph each); the `command` adapter and the audio-file path are verified too. The Piper preset is tested against a stand-in program that follows Piper's options, not yet against a real Piper. After generating the take, `explainkit prosody` applies optional per-sentence markers (`[slow]`, `[fast]`, `[low]`, `[high]`, `[quiet]`, `[loud]`) from the script to vary tempo, pitch and level across sentences — see [Per-sentence prosody](#per-sentence-prosody).
+6. **Sound.** `mix.json` lists music tracks and hit sounds. Music ducks under the voice with sidechain compression and the result is normalized to -14 LUFS (a 42-second example measured -14.3 LUFS). Built-in `synth:pad`, `synth:drone`, `synth:boom`, `synth:tick` and `synth:rise` are computed from sine waves and noise, and four small tunes are composed and played note by note on your machine: `synth:bounce` (cheerful), `synth:curious` (sneaking), `synth:tense` and `synth:calm`. Put a name after `#` and you get a different tune of the same mood, always the same one for that name: `synth:bounce#my-video`. So there is no audio to license: bring your own tracks when you want more than that, and only use music you have the rights to. This repository contains no recorded audio. `at` (for hits) and `from` (for music entries) accept a word anchor instead of a fixed second — `{ "file": "synth:boom", "at": { "words": "Now it floats" } }` — so the cue moves with the words when you re-record the narration. An anchor that is not found in the script is a clear error that names it.
 7. **Render.** Chromium draws frames, ffmpeg encodes H.264 + AAC. Fonts (Barlow Condensed, Barlow, JetBrains Mono, all SIL OFL) are loaded and checked before the first frame, so the text is identical on macOS, Linux and Windows. Measured on an Apple-silicon Mac: a 42 s video took 51 s end to end (timings, mix and render). The frames are split into chunks that render in separate Chromium pages at the same time and are joined with ffmpeg's concat (stream copy; every chunk starts on a keyframe). The count is automatic (half the cores, at most 4, one for videos under about 8 s); `--jobs N` sets it and `--jobs 1` keeps the single page path. Measured on a 10-core Apple-silicon Mac, `examples/boat` (64 s, 1933 frames, no narration), render only: 284.6 s with `--jobs 1`, 67.2 s with `--jobs 4`, same frame count and a PSNR of 53.8 dB average (47.1 dB worst frame) between the two files, since x264 makes different choices at chunk starts.
 
 ## Exact word times (whisper.cpp)
@@ -170,6 +232,10 @@ explainkit align <dir> [--engine estimate|whisper] [--model ggml.bin]
 explainkit prosody <dir> [--out file]     apply prosody markers -> out/voice-prosody.wav
 explainkit mix <dir>
 explainkit tts <dir> --engine kokoro|piper|command [--voice af_heart|voice.onnx] [--cmd "..."] [--piper-bin piper]
+explainkit new <dir> --blocks             a block-world short instead of a 2D explainer
+explainkit check <dir>                    every problem in episode.json, and how to fix it
+explainkit blocks                         names of all blocks, characters, poses, items and events
+explainkit crew <dir> [--topic "..."] [--with codex|claude|gemini|ollama:<model>|"command"] [--look cinema|wild|stick|toy|drawn|game] [--script text.txt] [--audio voice.mp3] [--brief notes.md]
 explainkit doctor
 ```
 
