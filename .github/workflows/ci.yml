@@ -15,7 +15,10 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - uses: FedericoCarboni/setup-ffmpeg@v3
-        if: runner.os != 'macOS'
+        if: runner.os == 'Windows'
+      # the one that Ubuntu gives, which is the one its people have
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends ffmpeg
+        if: runner.os == 'Linux'
       - run: brew install ffmpeg
         if: runner.os == 'macOS'
       - run: npm ci
